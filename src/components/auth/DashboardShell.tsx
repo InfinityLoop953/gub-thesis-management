@@ -21,9 +21,11 @@ function Header({ action }: { action?: ReactNode }) {
 export function DashboardShell({
   name,
   role,
+  children,
 }: {
   name: string;
   role: PortalRole;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex min-h-screen flex-1 flex-col">
@@ -31,21 +33,23 @@ export function DashboardShell({
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
         <p className="text-sm font-medium text-brand">{ROLE_LABELS[role]} portal</p>
         <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Welcome, {name}</h1>
-        <section className="mt-8 rounded-lg border border-border bg-white p-6">
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <dt className="text-sm text-muted">Signed in as</dt>
-              <dd className="mt-1 font-medium">{name}</dd>
-            </div>
-            <div>
-              <dt className="text-sm text-muted">Role</dt>
-              <dd className="mt-1 font-medium">{ROLE_LABELS[role]}</dd>
-            </div>
-          </dl>
-          <p className="mt-6 border-t border-border pt-4 text-sm text-muted">
-            Your dashboard tools will appear here in a later milestone.
-          </p>
-        </section>
+        {children ?? (
+          <section className="mt-8 rounded-lg border border-border bg-white p-6">
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <dt className="text-sm text-muted">Signed in as</dt>
+                <dd className="mt-1 font-medium">{name}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-muted">Role</dt>
+                <dd className="mt-1 font-medium">{ROLE_LABELS[role]}</dd>
+              </div>
+            </dl>
+            <p className="mt-6 border-t border-border pt-4 text-sm text-muted">
+              Your dashboard tools will appear here in a later milestone.
+            </p>
+          </section>
+        )}
       </main>
     </div>
   );

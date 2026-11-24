@@ -1,13 +1,23 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DashboardLoading, DashboardShell } from "@/components/auth/DashboardShell";
+import {
+  StudentDashboardView,
+  StudentProfileMissing,
+} from "@/components/student/StudentDashboardView";
 import { requireRole } from "@/lib/auth/dal";
+import { getStudentDashboard } from "@/lib/students/dashboard";
 
 export const metadata: Metadata = { title: "Student dashboard" };
 
 async function StudentDashboard() {
   const user = await requireRole("STUDENT");
-  return <DashboardShell name={user.name} role={user.role} />;
+  const data = await getStudentDashboard();
+  return (
+    <DashboardShell name={user.name} role={user.role}>
+      {data ? <StudentDashboardView data={data} /> : <StudentProfileMissing />}
+    </DashboardShell>
+  );
 }
 
 export default function StudentDashboardPage() {

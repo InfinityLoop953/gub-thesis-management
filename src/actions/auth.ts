@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { DASHBOARD_BY_ROLE, LOGIN_PATH } from "@/config/auth";
+import { DASHBOARD_BY_ROLE } from "@/config/auth";
 import { verifyCredentials } from "@/lib/auth/credentials";
 import { createSession, destroySession } from "@/lib/auth/session";
 
@@ -34,5 +34,4 @@ export async function login(
 
 export async function logout() {
   await destroySession();
-  redirect(LOGIN_PATH);
 }
