@@ -7,13 +7,18 @@ const ROLE_LABELS: Record<PortalRole, string> = {
   FACULTY: "Faculty",
 };
 
-function Header({ action }: { action?: ReactNode }) {
+function Header({ action, nav }: { action?: ReactNode; nav?: ReactNode }) {
   return (
     <header className="bg-brand text-white">
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
         <p className="font-semibold">GUB Thesis Management</p>
         {action}
       </div>
+      {nav ? (
+        <div className="border-t border-white/15">
+          <div className="mx-auto w-full max-w-5xl px-1 sm:px-3">{nav}</div>
+        </div>
+      ) : null}
     </header>
   );
 }
@@ -22,17 +27,21 @@ export function DashboardShell({
   name,
   role,
   children,
+  heading,
+  nav,
 }: {
   name: string;
   role: PortalRole;
   children?: ReactNode;
+  heading?: string;
+  nav?: ReactNode;
 }) {
   return (
     <div className="flex min-h-screen flex-1 flex-col">
-      <Header action={<LogoutButton />} />
+      <Header action={<LogoutButton />} nav={nav} />
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
         <p className="text-sm font-medium text-brand">{ROLE_LABELS[role]} portal</p>
-        <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">Welcome, {name}</h1>
+        <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">{heading ?? `Welcome, ${name}`}</h1>
         {children ?? (
           <section className="mt-8 rounded-lg border border-border bg-white p-6">
             <dl className="grid gap-4 sm:grid-cols-2">

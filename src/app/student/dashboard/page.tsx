@@ -5,6 +5,7 @@ import {
   StudentDashboardView,
   StudentProfileMissing,
 } from "@/components/student/StudentDashboardView";
+import { StudentNav } from "@/components/student/StudentNav";
 import { requireRole } from "@/lib/auth/dal";
 import { getStudentDashboard } from "@/lib/students/dashboard";
 
@@ -14,7 +15,11 @@ async function StudentDashboard() {
   const user = await requireRole("STUDENT");
   const data = await getStudentDashboard();
   return (
-    <DashboardShell name={user.name} role={user.role}>
+    <DashboardShell
+      name={user.name}
+      role={user.role}
+      nav={<StudentNav current="dashboard" />}
+    >
       {data ? <StudentDashboardView data={data} /> : <StudentProfileMissing />}
     </DashboardShell>
   );

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { ACADEMIC_RULES } from "@/config/academic";
+import { ACADEMIC_RULES, ACTIVE_APPLICATION_STATUSES } from "@/config/academic";
 import type {
   AllocationStatus,
   ApplicationStatus,
@@ -32,12 +32,6 @@ export type StudentDashboardData = {
     facultyName: string;
   } | null;
 };
-
-const ACTIVE_APPLICATION_STATUSES: ApplicationStatus[] = [
-  "SUBMITTED",
-  "UNDER_REVIEW",
-  "ACCEPTED",
-];
 
 function getCompletion(creditsByMember: number[]): GroupCompletion {
   const { requiredGroupSize } = ACADEMIC_RULES;

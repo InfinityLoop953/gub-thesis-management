@@ -39,6 +39,13 @@ enum ApplicationStatus {
   WITHDRAWN
 }
 
+// How a supervisor selects groups. minCgpa applies only to MINIMUM_CGPA.
+enum SelectionMethod {
+  MINIMUM_CGPA
+  INTERVIEW
+  PROPOSAL_REVIEW
+}
+
 // Final thesis/topic allocation, tracked separately from faculty acceptance.
 enum AllocationStatus {
   NOT_ALLOCATED
@@ -89,16 +96,17 @@ model Student {
 }
 
 model Faculty {
-  id                     String   @id @default(cuid())
-  userId                 String   @unique
-  employeeCode           String   @unique
+  id                     String          @id @default(cuid())
+  userId                 String          @unique
+  employeeCode           String          @unique
   designation            String
   department             String
   researchInterests      Json
+  selectionMethod        SelectionMethod @default(MINIMUM_CGPA)
   minCgpa                Float
   maxSupervisionCapacity Int
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
 
   user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   applications    Application[]
