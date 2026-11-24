@@ -1,22 +1,14 @@
-import type { ApplicationStatus } from "@/generated/prisma/enums";
+import Link from "next/link";
 import type {
   GroupCompletion,
   StudentDashboardData,
 } from "@/lib/students/dashboard";
-import { Card, EmptyState, StatusBadge, type Tone } from "./ui";
+import { APPLICATION_STATUS, Card, EmptyState, StatusBadge, type Tone } from "./ui";
 
 const COMPLETION: Record<GroupCompletion, { label: string; tone: Tone }> = {
   COMPLETE: { label: "Complete", tone: "good" },
   NEEDS_MEMBERS: { label: "Incomplete", tone: "warning" },
   NEEDS_REVIEW: { label: "Needs review", tone: "warning" },
-};
-
-const APPLICATION: Record<ApplicationStatus, { label: string; tone: Tone }> = {
-  SUBMITTED: { label: "Submitted", tone: "neutral" },
-  UNDER_REVIEW: { label: "Under review", tone: "neutral" },
-  ACCEPTED: { label: "Accepted by supervisor", tone: "good" },
-  REJECTED: { label: "Not accepted", tone: "warning" },
-  WITHDRAWN: { label: "Withdrawn", tone: "neutral" },
 };
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -136,7 +128,7 @@ function ApplicationCard({ data }: { data: StudentDashboardData }) {
   }
 
   return (
-    <Card title="Supervisor application" badge={<StatusBadge {...APPLICATION[application.status]} />}>
+    <Card title="Supervisor application" badge={<StatusBadge {...APPLICATION_STATUS[application.status]} />}>
       <dl className="space-y-4">
         <div>
           <dt className="text-sm text-muted">Supervisor</dt>
@@ -144,7 +136,9 @@ function ApplicationCard({ data }: { data: StudentDashboardData }) {
         </div>
         <div>
           <dt className="text-sm text-muted">Proposed topic</dt>
-          <dd className="mt-0.5 font-medium break-words">{application.proposedTopic}</dd>
+          <dd className="mt-0.5 font-medium break-words">
+            {application.proposedTopic ?? "Not provided"}
+          </dd>
         </div>
         {application.status === "ACCEPTED" ? (
           <div>
@@ -155,6 +149,13 @@ function ApplicationCard({ data }: { data: StudentDashboardData }) {
           </div>
         ) : null}
       </dl>
+      <Link
+        href="/student/applications"
+        prefetch={false}
+        className="mt-5 inline-block text-sm font-medium text-brand underline underline-offset-2"
+      >
+        View my applications
+      </Link>
     </Card>
   );
 }

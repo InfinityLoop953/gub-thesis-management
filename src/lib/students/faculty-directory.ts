@@ -1,7 +1,13 @@
 import "server-only";
 
-import { ACTIVE_APPLICATION_STATUSES } from "@/config/academic";
 import type { SelectionMethod } from "@/generated/prisma/enums";
+import {
+  facultyRulesSelect,
+  LEADER_ONLY_MESSAGE,
+  loadApplicant,
+  toFacultyRules,
+  toInterests,
+} from "@/lib/applications/applicant";
 import { requireRole } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma";
 import {
@@ -10,7 +16,6 @@ import {
   getAvailability,
   getRemainingCapacity,
   matchesFacultySearch,
-  type ApplicantContext,
   type Availability,
   type RequirementCheck,
 } from "@/lib/supervisors/requirements";
@@ -29,6 +34,7 @@ export type FacultyDirectoryEntry = {
   remainingCapacity: number;
   availability: Availability;
   meetsRequirements: boolean;
+  canApply: boolean;
   checks: RequirementCheck[];
 };
 
@@ -37,13 +43,9 @@ export type FacultyDirectoryData = {
   totalFaculty: number;
   groupName: string | null;
   readiness: { meetsRequirements: boolean; checks: RequirementCheck[] };
+  permissionNote: string | null;
   faculty: FacultyDirectoryEntry[];
 };
-
-function toInterests(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string" && item.trim() !== "");
-}
 
 function normalizeQuery(value: string | undefined) {
   return (value ?? "").trim().replace(/\s+/g, " ").slice(0, MAX_QUERY_LENGTH);
@@ -56,81 +58,20 @@ export async function getFacultyDirectory(
   const user = await requireRole("STUDENT");
   const query = normalizeQuery(rawQuery);
 
-  const student = await prisma.student.findUnique({
-    where: { userId: user.id },
-    select: {
-      cgpa: true,
-      completedCredits: true,
-      memberships: {
-        where: { status: "ACTIVE", group: { status: { not: "DISBANDED" } } },
-        take: 1,
-        select: {
-          group: {
-            select: {
-              name: true,
-              members: {
-                where: { status: "ACTIVE" },
-                select: {
-                  student: { select: { cgpa: true, completedCredits: true } },
-                },
-              },
-              applications: {
-                where: { status: { in: [...ACTIVE_APPLICATION_STATUSES] } },
-                take: 1,
-                select: { facultyId: true, status: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-  if (!student) return null;
+  const applicant = await loadApplicant(prisma, user.id);
+  if (!applicant) return null;
 
   const records = await prisma.faculty.findMany({
     orderBy: { user: { name: "asc" } },
-    select: {
-      id: true,
-      designation: true,
-      department: true,
-      researchInterests: true,
-      selectionMethod: true,
-      minCgpa: true,
-      maxSupervisionCapacity: true,
-      user: { select: { name: true, isActive: true } },
-      _count: {
-        select: {
-          applications: {
-            where: { status: "ACCEPTED", group: { status: { not: "DISBANDED" } } },
-          },
-        },
-      },
-    },
+    select: facultyRulesSelect,
   });
-
-  const group = student.memberships[0]?.group ?? null;
-  const context: ApplicantContext = {
-    viewer: { cgpa: student.cgpa, completedCredits: student.completedCredits },
-    members:
-      group?.members.map((m) => ({
-        cgpa: m.student.cgpa,
-        completedCredits: m.student.completedCredits,
-      })) ?? null,
-    activeApplication: group?.applications[0] ?? null,
-  };
 
   const faculty = records.flatMap((record): FacultyDirectoryEntry[] => {
     const researchInterests = toInterests(record.researchInterests);
     if (!matchesFacultySearch(query, record.user.name, researchInterests)) return [];
 
-    const rules = {
-      id: record.id,
-      isActive: record.user.isActive,
-      selectionMethod: record.selectionMethod,
-      minCgpa: record.minCgpa,
-      capacity: record.maxSupervisionCapacity,
-      acceptedCount: record._count.applications,
-    };
+    const rules = toFacultyRules(record);
+    const evaluation = evaluateForFaculty(applicant.context, rules);
     return [
       {
         id: record.id,
@@ -143,7 +84,8 @@ export async function getFacultyDirectory(
         capacity: rules.capacity,
         remainingCapacity: getRemainingCapacity(rules.capacity, rules.acceptedCount),
         availability: getAvailability(rules),
-        ...evaluateForFaculty(context, rules),
+        ...evaluation,
+        canApply: evaluation.meetsRequirements && applicant.canSubmit,
       },
     ];
   });
@@ -152,8 +94,9 @@ export async function getFacultyDirectory(
   return {
     query,
     totalFaculty: records.length,
-    groupName: group?.name ?? null,
-    readiness: evaluateGroupReadiness(context),
+    groupName: applicant.group?.name ?? null,
+    readiness: evaluateGroupReadiness(applicant.context),
+    permissionNote: applicant.group && !applicant.canSubmit ? LEADER_ONLY_MESSAGE : null,
     faculty,
   };
 }

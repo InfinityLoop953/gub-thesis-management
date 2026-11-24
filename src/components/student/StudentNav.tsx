@@ -3,6 +3,7 @@ import Link from "next/link";
 const LINKS = [
   { key: "dashboard", href: "/student/dashboard", label: "Dashboard" },
   { key: "faculty", href: "/student/faculty", label: "Faculty directory" },
+  { key: "applications", href: "/student/applications", label: "My applications" },
 ] as const;
 
 export function StudentNav({ current }: { current: (typeof LINKS)[number]["key"] }) {

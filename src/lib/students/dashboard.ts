@@ -28,7 +28,7 @@ export type StudentDashboardData = {
   } | null;
   application: {
     status: ApplicationStatus;
-    proposedTopic: string;
+    proposedTopic: string | null;
     facultyName: string;
   } | null;
 };

@@ -9,6 +9,12 @@ import { isCreditEligible } from "../src/lib/eligibility";
 // Constraint tests run inside a transaction that is always rolled back.
 class Rollback extends Error {}
 
+const ROLLBACK_APPLICATION = {
+  researchInterests: "Rollback test",
+  groupSkills: "Rollback test",
+  motivation: "Rollback test",
+};
+
 let failures = 0;
 function check(label: string, passed: boolean) {
   if (!passed) failures += 1;
@@ -102,13 +108,13 @@ async function main() {
         });
 
         const app = await tx.application.create({
-          data: { groupId: group.id, facultyId: first.id, proposedTopic: "Rollback test" },
+          data: { groupId: group.id, facultyId: first.id, ...ROLLBACK_APPLICATION },
         });
         check(
           "DB blocks a second active application",
           await rejectsAsUnique(() =>
             tx.application.create({
-              data: { groupId: group.id, facultyId: second.id, proposedTopic: "Rollback test" },
+              data: { groupId: group.id, facultyId: second.id, ...ROLLBACK_APPLICATION },
             }),
           ),
         );
@@ -121,7 +127,7 @@ async function main() {
               data: {
                 groupId: group.id,
                 facultyId: second.id,
-                proposedTopic: "Rollback test",
+                ...ROLLBACK_APPLICATION,
                 status: "ACCEPTED",
               },
             }),
@@ -135,7 +141,7 @@ async function main() {
 
         await tx.application.update({ where: { id: app.id }, data: { status: "REJECTED" } });
         const retry = await tx.application.create({
-          data: { groupId: group.id, facultyId: second.id, proposedTopic: "Rollback test" },
+          data: { groupId: group.id, facultyId: second.id, ...ROLLBACK_APPLICATION },
         });
         check("Group can reapply after rejection", Boolean(retry.id));
         check("Ineligible test student is available", Boolean(outsider));

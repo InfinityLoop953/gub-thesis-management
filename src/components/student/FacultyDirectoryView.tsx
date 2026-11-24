@@ -10,7 +10,7 @@ import type {
   CheckOutcome,
   RequirementCheck,
 } from "@/lib/supervisors/requirements";
-import { Card, EmptyState, StatusBadge, type Tone } from "./ui";
+import { Card, EmptyState, linkButtonClass, StatusBadge, type Tone } from "./ui";
 
 const DIRECTORY_PATH = "/student/faculty";
 
@@ -77,6 +77,9 @@ function ReadinessCard({ data }: { data: FacultyDirectoryData }) {
         </p>
       ) : null}
       <CheckList checks={readiness.checks} />
+      {data.permissionNote ? (
+        <p className="mt-3 rounded-md bg-background px-3 py-2 text-sm">{data.permissionNote}</p>
+      ) : null}
       <p className="mt-3 border-t border-border pt-3 text-sm text-muted">
         Meeting measurable requirements does not mean a supervisor has selected your
         group. Each supervisor makes the final decision.
@@ -159,11 +162,20 @@ function FacultyCard({ faculty }: { faculty: FacultyDirectoryEntry }) {
         <ProfileFact label="Places remaining" value={String(faculty.remainingCapacity)} />
       </dl>
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
         <StatusBadge
           label={faculty.meetsRequirements ? "Meets measurable requirements" : "Cannot apply currently"}
           tone={faculty.meetsRequirements ? "good" : "warning"}
         />
+        {faculty.canApply ? (
+          <Link
+            href={`/student/applications/new?faculty=${faculty.id}`}
+            prefetch={false}
+            className={linkButtonClass}
+          >
+            Apply to {faculty.name}
+          </Link>
+        ) : null}
       </div>
 
       <details className="group mt-4 border-t border-border pt-3">
