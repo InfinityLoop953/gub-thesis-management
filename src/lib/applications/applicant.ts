@@ -23,6 +23,7 @@ export async function loadApplicant(db: Db, userId: string): Promise<Applicant |
     where: { userId },
     select: {
       id: true,
+      department: true,
       cgpa: true,
       completedCredits: true,
       memberships: {
@@ -42,7 +43,7 @@ export async function loadApplicant(db: Db, userId: string): Promise<Applicant |
                   role: true,
                   studentId: true,
                   student: {
-                    select: { cgpa: true, completedCredits: true, user: { select: { name: true } } },
+                    select: { department: true, cgpa: true, completedCredits: true, user: { select: { name: true } } },
                   },
                 },
               },
@@ -66,9 +67,14 @@ export async function loadApplicant(db: Db, userId: string): Promise<Applicant |
   return {
     studentId: student.id,
     context: {
-      viewer: { cgpa: student.cgpa, completedCredits: student.completedCredits },
+      viewer: {
+        department: student.department,
+        cgpa: student.cgpa,
+        completedCredits: student.completedCredits,
+      },
       members:
         group?.members.map((m) => ({
+          department: m.student.department,
           cgpa: m.student.cgpa,
           completedCredits: m.student.completedCredits,
         })) ?? null,

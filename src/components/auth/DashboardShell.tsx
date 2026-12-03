@@ -5,6 +5,7 @@ import { LogoutButton } from "./LogoutButton";
 const ROLE_LABELS: Record<PortalRole, string> = {
   STUDENT: "Student",
   FACULTY: "Faculty",
+  ADMIN: "Administrator",
 };
 
 function Header({ action, nav }: { action?: ReactNode; nav?: ReactNode }) {

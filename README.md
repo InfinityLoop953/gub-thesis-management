@@ -24,19 +24,21 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 
 | Area | Status |
 |---|---|
-| Student and faculty sign-in, sign-out and role-based access | Implemented |
+| Student, faculty and Administrator sign-in, sign-out and role-based access | Implemented |
+| Student self-registration and Administrator account verification | Implemented |
 | Student dashboard: academic standing, credit progress, group, application status | Implemented |
 | Faculty directory with search, profiles and requirement checks | Implemented |
 | Supervisor application submission and My Applications page | Implemented |
 | Faculty dashboard | Placeholder only (name and role) |
-| Faculty review, acceptance or rejection of applications | Planned |
+| Application review and decisions | Planned under the revised workflow |
 | Application withdrawal | Planned |
 | Group creation and invitations | Planned (groups are created by the seed script) |
 | Topic approval and final thesis allocation | Planned |
-| Administration, notifications | Planned |
+| Other administration and notifications | Planned |
 
 ### Implemented student functionality
 
+- **Registration:** create an account at `/register` with name, student ID, email, phone and password. An Administrator must approve the account before the student can sign in.
 - **Dashboard:** name, student ID, CGPA, completed credits, eligibility against the configured credit threshold, credit progress, thesis group members and completion, and the group's current application.
 - **Faculty directory:** search by name or research interest; designation, research interests, selection method, minimum CGPA where applicable, capacity, remaining places and availability; a per-supervisor checklist explaining whether the group meets measurable requirements.
 - **Applications:** the group leader can apply to a supervisor whose requirements are met, with research interests, group skills, motivation and an optional thesis idea. All active group members can view the group's application history and status.
@@ -44,6 +46,14 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 ### Implemented faculty functionality
 
 - Sign-in, sign-out and a protected faculty dashboard placeholder. Faculty cannot access student pages or student data.
+
+### Account approval
+
+Sign in at `/login` as an active Administrator. At `/admin/dashboard`, use **Approve** beside a pending registration. The student can sign in after approval if the account is active. Pending and inactive accounts are also rejected when presenting an existing session. Approval leaves activation and academic records untouched. A new student's incomplete academic profile prevents thesis eligibility and application submission. Academic profile editing is planned.
+
+### Current supervisor application workflow
+
+The existing prototype uses pre-created groups, a fixed credit threshold, per-supervisor requirements and leader-only submission. A pending application appears in the group's history. Account approval does not approve a thesis application. The [revised requirements](docs/REQUIREMENTS.md) call for student-managed teams, configurable eligibility and Research Cell Head review. Those changes are future work.
 
 ## Technology stack
 
@@ -117,11 +127,12 @@ Copy-Item .env.example .env
 # 4. Generate the Prisma Client
 npx prisma generate
 
-# 5. Create the SQLite database and apply all migrations
+# 5. Initialize the default SQLite file if it doesn't exist, then apply migrations
+node -e "const DB=require('better-sqlite3'); const fs=require('node:fs'); if (!fs.existsSync('prisma/dev.db')) { const db=new DB('prisma/dev.db'); db.pragma('user_version = 0'); db.close(); }"
 npx prisma migrate deploy
 
-# 6. Load the fictional demo data
-npm run db:seed
+# 6. Create your local Administrator using the masked password prompt
+npm run db:create-admin
 
 # 7. Start the development server
 npm run dev
@@ -138,11 +149,34 @@ Open <http://localhost:3000>. You will be redirected to the sign-in page.
 
 `.env` is ignored by Git. Never commit it.
 
+### Create a local Administrator
+
+After applying the reviewed migrations and running `npm run db:generate`, run the following from the repository root in an interactive terminal connected to the intended local database.
+
+```sh
+npm run db:create-admin
+```
+
+Enter the email and name, then enter and confirm the masked password. Use at least 12 characters and at most 72 UTF-8 bytes. Running the command again for the same Administrator leaves that account unchanged. An email used by a student or faculty account is rejected. Sign in at `/login` and open the Administrator dashboard.
+
+### Optional fictional demo database
+
+Use a fresh database and set a local demo password in `.env` before running this block. It uses a temporary database override in the current PowerShell terminal. Run the development server from that same terminal.
+
+```powershell
+$env:DATABASE_URL = "file:./prisma/demo-$([guid]::NewGuid()).db"
+node -e "const DB=require('better-sqlite3'); const db=new DB(process.env.DATABASE_URL.slice(5)); db.pragma('user_version = 0'); db.close();"
+npx prisma migrate deploy
+if ($LASTEXITCODE -eq 0) { npm run db:seed }
+```
+
+Demo students are pre-approved so the original application flow can be demonstrated. To demo approvals, provision a local Administrator in this same database after seeding and register a separate pending student through the UI.
+
 ### Database commands
 
 | Command | What it does |
 |---|---|
-| `npx prisma migrate deploy` | Creates the database if needed and applies pending migrations. Safe for existing data. |
+| `npx prisma migrate deploy` | Applies pending migrations. Back up any populated database before upgrading it. |
 | `npm run db:seed` | **Deletes all existing records** and recreates the fictional demo data. |
 | `npm run db:verify` | Runs database checks. Constraint tests run in a transaction that is always rolled back. Expects freshly seeded data. |
 | `npm run db:studio` | Opens Prisma Studio to browse the database. |
@@ -165,6 +199,15 @@ All accounts are fictional and use the `SEED_USER_PASSWORD` value from your `.en
 
 ## Manual demonstration
 
+### Student registration and verification
+
+1. Start the development server against the isolated database above. Create an Administrator in that database with `npm run db:create-admin` if needed.
+2. Open `http://localhost:3000/register`, register a new student and confirm that the submission is pending. Try those credentials at `/login` and verify that sign-in is denied.
+3. Sign in as the Administrator and approve the pending registration. Check that the row disappears and the approved count increases.
+4. Sign out, stop the server with Ctrl+C and run `npm run dev` again in the same terminal. Sign in with the approved student credentials. The student dashboard should show **Incomplete profile**, and `/admin/dashboard` should redirect to the student dashboard.
+
+### Original supervisor application prototype
+
 1. Sign in as **arif.hasan@gub-thesis.test**. The dashboard shows academic standing, credit progress and Team Meghna.
 2. Open **Faculty directory**. Dr. Farhana Islam shows "Meets measurable requirements" with an **Apply** button. Dr. Kamal Uddin shows "Cannot apply currently" because one member is below 3.50, even though the group average is higher.
 3. Click **Apply to Dr. Farhana Islam**, complete the form, tick the confirmation and submit. You are taken to **My applications** with a *Pending* application.
@@ -173,7 +216,7 @@ All accounts are fictional and use the `SEED_USER_PASSWORD` value from your `.en
 6. Sign in as **mitu.sultana@gub-thesis.test**. The dashboard and directory explain why Mitu cannot apply.
 7. Sign in as **farhana.islam@gub-thesis.test**. The faculty dashboard placeholder is shown, and student pages redirect back to it.
 
-To repeat the demonstration, stop the server and run `npm run db:seed`.
+To repeat the original application demonstration, create a new isolated demo database using the setup above.
 
 ## Production build
 
@@ -189,7 +232,9 @@ npm run start
 ```powershell
 npm run lint        # ESLint
 npm run typecheck   # Generates Next.js route types, then runs TypeScript checks
-npm run db:verify   # Database checks (run after npm run db:seed)
+npm run db:validate # Prisma schema validation
+npx prisma migrate status
+npm run db:verify   # Run only against an isolated, freshly seeded demo database
 npm run build       # Production build
 ```
 
@@ -223,12 +268,7 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 ## Roadmap
 
-1. Faculty review of applications (accept or reject) with capacity enforcement.
-2. Application withdrawal.
-3. Group creation and member invitations.
-4. Topic approval and final thesis allocation.
-5. Administration and notifications.
-6. Security hardening (rate limiting) and deployment.
+The revised workflow and open decisions are documented in [requirements](docs/REQUIREMENTS.md). Upcoming work includes academic profile editing, configurable eligibility, team formation, Research Cell Head review, final thesis allocation and notifications.
 
 ## License
 

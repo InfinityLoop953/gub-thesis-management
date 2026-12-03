@@ -88,6 +88,7 @@ async function main() {
             email: s.email,
             passwordHash: hashFor(s.email),
             role: UserRole.STUDENT,
+            studentApprovedAt: new Date(),
             student: {
               create: {
                 studentCode: s.studentCode,

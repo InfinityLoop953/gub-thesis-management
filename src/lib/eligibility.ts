@@ -1,7 +1,20 @@
 import { ACADEMIC_RULES } from "../config/academic";
 
-export function isCreditEligible(completedCredits: number): boolean {
-  return completedCredits >= ACADEMIC_RULES.minEligibleCredits;
+export type AcademicProfile = {
+  department: string | null;
+  completedCredits: number | null;
+  cgpa: number | null;
+};
+
+export function hasCompleteAcademicProfile(
+  profile: AcademicProfile,
+): profile is { department: string; completedCredits: number; cgpa: number } {
+  return Boolean(profile.department?.trim()) &&
+    profile.completedCredits !== null && profile.cgpa !== null;
+}
+
+export function isCreditEligible(completedCredits: number | null): boolean {
+  return completedCredits !== null && completedCredits >= ACADEMIC_RULES.minEligibleCredits;
 }
 
 export function getCreditProgress(completedCredits: number) {

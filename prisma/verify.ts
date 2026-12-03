@@ -4,6 +4,7 @@ import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { ACADEMIC_RULES } from "../src/config/academic";
+import { canAccessPortal } from "../src/config/auth";
 import { isCreditEligible } from "../src/lib/eligibility";
 
 // Constraint tests run inside a transaction that is always rolled back.
@@ -53,6 +54,16 @@ async function main() {
 
     check("At least four students", students.length >= 4);
     check("At least two faculty", faculty.length >= 2);
+    check(
+      "Demo students are approved and can access the portal",
+      students.every(({ user }) => user.role === "STUDENT" && canAccessPortal(user)),
+    );
+    check(
+      "Demo faculty can access the portal without student approval",
+      users.filter((user) => user.role === "FACULTY").every(
+        (user) => user.studentApprovedAt === null && canAccessPortal(user),
+      ),
+    );
     check("Faculty have different minimum CGPAs", new Set(faculty.map((f) => f.minCgpa)).size >= 2);
     check(
       "Faculty have different research interests",
@@ -87,6 +98,12 @@ async function main() {
     await prisma
       .$transaction(async (tx) => {
         const otherGroup = await tx.thesisGroup.create({ data: { name: "Rollback Test Group" } });
+        check(
+          "DB blocks a second active leader for a group",
+          await rejectsAsUnique(() =>
+            tx.groupMember.create({ data: { groupId: group.id, studentId: outsider.id, role: "LEADER" } }),
+          ),
+        );
         check(
           "DB blocks a second active group for a student",
           await rejectsAsUnique(() =>

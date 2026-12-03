@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import {
-  isPortalRole,
+  canAccessPortal,
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
   type PortalRole,
@@ -70,13 +70,13 @@ export async function readSessionUser(): Promise<SessionUser | null> {
     where: { tokenHash: hashToken(token) },
     select: {
       expiresAt: true,
-      user: { select: { id: true, name: true, role: true, isActive: true } },
+      user: { select: { id: true, name: true, role: true, isActive: true, studentApprovedAt: true } },
     },
   });
 
   if (!session || session.expiresAt.getTime() <= Date.now()) return null;
   const { user } = session;
-  if (!user.isActive || !isPortalRole(user.role)) return null;
+  if (!canAccessPortal(user)) return null;
 
   return { id: user.id, name: user.name, role: user.role };
 }

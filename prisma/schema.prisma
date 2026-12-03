@@ -59,6 +59,7 @@ model User {
   name         String
   role         UserRole
   isActive     Boolean  @default(true)
+  studentApprovedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -85,9 +86,10 @@ model Student {
   id               String   @id @default(cuid())
   userId           String   @unique
   studentCode      String   @unique
-  department       String
-  completedCredits Int
-  cgpa             Float
+  department       String?
+  completedCredits Int?
+  cgpa             Float?
+  phone            String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

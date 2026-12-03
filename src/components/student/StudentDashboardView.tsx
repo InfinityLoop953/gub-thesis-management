@@ -27,8 +27,8 @@ function AcademicCard({ data }: { data: StudentDashboardData }) {
       title="Academic standing"
       badge={
         <StatusBadge
-          label={progress.isEligible ? "Eligible for thesis" : "Not yet eligible"}
-          tone={progress.isEligible ? "good" : "warning"}
+          label={progress ? (progress.isEligible ? "Eligible for thesis" : "Not yet eligible") : "Incomplete profile"}
+          tone={progress?.isEligible ? "good" : "warning"}
         />
       }
     >
@@ -39,11 +39,11 @@ function AcademicCard({ data }: { data: StudentDashboardData }) {
           <dd className="text-sm text-muted">{data.department}</dd>
         </div>
         <Stat label="Student ID" value={data.studentCode} />
-        <Stat label="CGPA" value={data.cgpa.toFixed(2)} />
-        <Stat label="Completed credits" value={String(data.completedCredits)} />
+        <Stat label="CGPA" value={data.cgpa?.toFixed(2) ?? "Unavailable"} />
+        <Stat label="Completed credits" value={data.completedCredits?.toString() ?? "Unavailable"} />
       </dl>
 
-      <div className="mt-6">
+      {progress ? <div className="mt-6">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
           <span id="credit-progress-label" className="font-medium">
             Progress to {progress.required} credits
@@ -69,7 +69,9 @@ function AcademicCard({ data }: { data: StudentDashboardData }) {
             ? `You have met the ${progress.required}-credit thesis requirement.`
             : `You need ${progress.remaining} more ${progress.remaining === 1 ? "credit" : "credits"} to become eligible.`}
         </p>
-      </div>
+      </div> : (
+        <p className="mt-6 text-sm text-muted">A complete academic profile is required for thesis eligibility.</p>
+      )}
     </Card>
   );
 }
@@ -80,9 +82,11 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
     return (
       <Card title="Thesis group">
         <EmptyState title="You are not in a thesis group">
-          {data.progress.isEligible
-            ? "You meet the credit requirement to be part of a thesis group."
-            : `You can join a thesis group after completing ${data.progress.required} credits.`}
+          {data.progress
+            ? (data.progress.isEligible
+              ? "You meet the credit requirement to be part of a thesis group."
+              : `You can join a thesis group after completing ${data.progress.required} credits.`)
+            : "A complete academic profile is required to join a thesis group."}
         </EmptyState>
       </Card>
     );

@@ -6,18 +6,15 @@ import type {
   ApplicationStatus,
 } from "@/generated/prisma/enums";
 import { requireRole } from "@/lib/auth/dal";
-import { getCreditProgress, isCreditEligible } from "@/lib/eligibility";
+import { getCreditProgress, hasCompleteAcademicProfile, isCreditEligible, type AcademicProfile } from "@/lib/eligibility";
 import { prisma } from "@/lib/prisma";
 
 export type GroupCompletion = "COMPLETE" | "NEEDS_MEMBERS" | "NEEDS_REVIEW";
 
-export type StudentDashboardData = {
+export type StudentDashboardData = AcademicProfile & {
   name: string;
   studentCode: string;
-  department: string;
-  cgpa: number;
-  completedCredits: number;
-  progress: ReturnType<typeof getCreditProgress>;
+  progress: ReturnType<typeof getCreditProgress> | null;
   group: {
     name: string;
     memberCount: number;
@@ -33,11 +30,13 @@ export type StudentDashboardData = {
   } | null;
 };
 
-function getCompletion(creditsByMember: number[]): GroupCompletion {
+function getCompletion(members: AcademicProfile[]): GroupCompletion {
   const { requiredGroupSize } = ACADEMIC_RULES;
-  if (creditsByMember.length < requiredGroupSize) return "NEEDS_MEMBERS";
-  if (creditsByMember.length > requiredGroupSize) return "NEEDS_REVIEW";
-  return creditsByMember.every(isCreditEligible) ? "COMPLETE" : "NEEDS_REVIEW";
+  if (members.length < requiredGroupSize) return "NEEDS_MEMBERS";
+  if (members.length > requiredGroupSize) return "NEEDS_REVIEW";
+  return members.every((member) => hasCompleteAcademicProfile(member) && isCreditEligible(member.completedCredits))
+    ? "COMPLETE"
+    : "NEEDS_REVIEW";
 }
 
 // Takes no student ID: the record always comes from the verified session.
@@ -70,6 +69,8 @@ export async function getStudentDashboard(): Promise<StudentDashboardData | null
                   student: {
                     select: {
                       completedCredits: true,
+                      department: true,
+                      cgpa: true,
                       user: { select: { name: true } },
                     },
                   },
@@ -106,12 +107,12 @@ export async function getStudentDashboard(): Promise<StudentDashboardData | null
     department: student.department,
     cgpa: student.cgpa,
     completedCredits: student.completedCredits,
-    progress: getCreditProgress(student.completedCredits),
+    progress: hasCompleteAcademicProfile(student) ? getCreditProgress(student.completedCredits) : null,
     group: group && {
       name: group.name,
       memberCount: group.members.length,
       requiredSize: ACADEMIC_RULES.requiredGroupSize,
-      completion: getCompletion(group.members.map((m) => m.student.completedCredits)),
+      completion: getCompletion(group.members.map((m) => m.student)),
       allocationStatus: group.allocationStatus,
       members: group.members.map((m) => ({
         key: m.id,

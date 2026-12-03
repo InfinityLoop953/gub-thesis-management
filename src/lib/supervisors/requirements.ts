@@ -3,7 +3,7 @@ import type {
   ApplicationStatus,
   SelectionMethod,
 } from "../../generated/prisma/enums";
-import { getCreditProgress, isCreditEligible } from "../eligibility";
+import { getCreditProgress, hasCompleteAcademicProfile, isCreditEligible, type AcademicProfile } from "../eligibility";
 
 export type Availability = "AVAILABLE" | "FULL" | "UNAVAILABLE";
 export type CheckOutcome = "met" | "not_met" | "not_applicable";
@@ -15,15 +15,10 @@ export type RequirementCheck = {
   detail: string;
 };
 
-export type MemberAcademics = {
-  cgpa: number;
-  completedCredits: number;
-};
-
 export type ApplicantContext = {
-  viewer: { cgpa: number; completedCredits: number };
+  viewer: AcademicProfile;
   // null means the student has no active thesis group.
-  members: MemberAcademics[] | null;
+  members: AcademicProfile[] | null;
   activeApplication: { facultyId: string; status: ApplicationStatus } | null;
 };
 
@@ -48,8 +43,8 @@ export function getAvailability(faculty: FacultyRules): Availability {
 }
 
 // CGPA is recorded to two decimals, so compare in hundredths to avoid float error.
-export function meetsMinimumCgpa(cgpa: number, minCgpa: number) {
-  return Math.round(cgpa * 100) >= Math.round(minCgpa * 100);
+export function meetsMinimumCgpa(cgpa: number | null, minCgpa: number) {
+  return cgpa !== null && Math.round(cgpa * 100) >= Math.round(minCgpa * 100);
 }
 
 export function matchesFacultySearch(
@@ -81,6 +76,12 @@ function groupSizeCheck({ members }: ApplicantContext): RequirementCheck {
 function creditCheck({ viewer, members }: ApplicantContext): RequirementCheck {
   const required = ACADEMIC_RULES.minEligibleCredits;
   const base = { key: "credits", label: `${required}-credit eligibility` };
+  if (!hasCompleteAcademicProfile(viewer)) {
+    return { ...base, outcome: "not_met", detail: "Your academic profile is incomplete." };
+  }
+  if (members?.some((member) => !hasCompleteAcademicProfile(member))) {
+    return { ...base, outcome: "not_met", detail: "At least one group member has an incomplete academic profile." };
+  }
   const { remaining } = getCreditProgress(viewer.completedCredits);
   if (remaining > 0) {
     return {
@@ -171,6 +172,9 @@ function cgpaCheck(
       outcome: "not_applicable",
       detail: "This supervisor does not use a minimum CGPA.",
     };
+  }
+  if (viewer.cgpa === null || members?.some((member) => member.cgpa === null)) {
+    return { ...base, outcome: "not_met", detail: "A CGPA is missing from an academic profile." };
   }
   const min = faculty.minCgpa.toFixed(2);
   if (!meetsMinimumCgpa(viewer.cgpa, faculty.minCgpa)) {
