@@ -70,7 +70,12 @@ function AcademicCard({ data }: { data: StudentDashboardData }) {
             : `You need ${progress.remaining} more ${progress.remaining === 1 ? "credit" : "credits"} to become eligible.`}
         </p>
       </div> : (
-        <p className="mt-6 text-sm text-muted">A complete academic profile is required for thesis eligibility.</p>
+        <div className="mt-6 space-y-2 text-sm">
+          <p className="text-muted">A complete academic profile is required for thesis eligibility.</p>
+          <Link href="/student/profile" prefetch={false} className="font-medium text-brand underline underline-offset-4">
+            Complete your academic profile
+          </Link>
+        </div>
       )}
     </Card>
   );

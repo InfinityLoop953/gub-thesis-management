@@ -4,6 +4,7 @@ const LINKS = [
   { key: "dashboard", href: "/student/dashboard", label: "Dashboard" },
   { key: "faculty", href: "/student/faculty", label: "Faculty directory" },
   { key: "applications", href: "/student/applications", label: "My applications" },
+  { key: "profile", href: "/student/profile", label: "Profile" },
 ] as const;
 
 export function StudentNav({ current }: { current: (typeof LINKS)[number]["key"] }) {

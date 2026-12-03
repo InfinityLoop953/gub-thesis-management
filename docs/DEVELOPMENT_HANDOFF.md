@@ -4,7 +4,14 @@
 
 D1.1–D1.6 are complete on `feature/student-registration-verification`, based on `main` at `aa517de`. D1.1 added the requirements and handoff. D1.2 migrated the working database, added Administrator provisioning and handled nullable academic data. D1.3 added public registration and approval checks at login and session validation. D1.4 enabled Administrator sign-in, dashboard and approval. D1.5 and D1.6 verified the complete workflow and session lifecycle. This checkpoint records the approved mandatory scope before extended development.
 
-Extended development awaits separate instructions. The original supervisor application workflow remains active. Student-managed teams, configurable eligibility and Research Cell Head review are part of the future [revised requirements](REQUIREMENTS.md).
+The mandatory checkpoint is `a201e5e`. E1 is complete on the feature branch and awaits review. E2 will add configurable thesis eligibility after approval. The original supervisor application workflow remains active. Student-managed teams and Research Cell Head review are part of the future [revised requirements](REQUIREMENTS.md).
+
+## E1 academic profile management
+
+- Approved active students can view read-only account identity and edit department, completed credits and CGPA at `/student/profile`. Student navigation includes **Profile**, and an incomplete dashboard links to the form. The Server Action derives ownership from the active student session and writes only the three academic fields.
+- Academic information is self-reported. Department is trimmed free text, must contain a letter, and is limited to 120 characters. Credits must be a non-negative whole number within Prisma's signed integer range. CGPA accepts 0.00–4.00 to two decimal places. These are provisional input rules, and the credit ceiling is a storage limit.
+- Profiles reuse existing Student columns. No schema or working database changes were made. Profile saves refresh the dashboard, faculty directory and application form. Existing eligibility functions evaluate the current profile values. History and decisions are preserved. Policies for academic changes during an approved thesis lifecycle remain future work.
+- Lint, type checking and production build passed. On an isolated SQLite copy, seven HTTP scenario groups passed, covering authorized access, denied roles and account states, profile persistence, ownership and protected fields, 14 invalid input cases, boundaries, eligibility recalculation, stale submission denial and historical record preservation. Headless Chrome passed field errors, save confirmation, reload and dashboard eligibility. SQLite integrity and foreign key checks passed.
 
 ## D1.5 and D1.6 verification
 
@@ -60,10 +67,11 @@ Extended development awaits separate instructions. The original supervisor appli
 
 | Milestone | Work and expected files |
 | --- | --- |
-| D1.7 | Optional profile editing and configurable eligibility after approval. |
-| D1.8 | Final verification, documentation and a commit only with approval. |
+| E2 | Administrator-configurable global thesis eligibility after approval. |
+| E3 | Integration testing and bug fixing after E2 approval. |
+| E4 | Final verification and documentation. Commit only after approval. |
 
 ## Verification and outstanding decisions
 
 - D1.1 verification was read-only inspection plus Git and documentation checks. Used `git status`, `git log`, `git branch`, `git switch`, `rg` and PowerShell file reads. Reviewed the bundled Next.js authentication, Cache Components and data security guidance. No runtime tests, migration rehearsal, database inspection or administrator provisioning took place.
-- Threshold values and optional scope still require approval. The registration approval workflow is complete, and approved new students currently need academic data before becoming eligible. No UI currently exists to enter that data.
+- The original 105-credit general eligibility rule remains active. Configurable criteria, additional academic fields and revised thesis lifecycle rules are outside E1.
