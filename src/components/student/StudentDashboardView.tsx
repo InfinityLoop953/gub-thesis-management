@@ -11,6 +11,13 @@ const COMPLETION: Record<GroupCompletion, { label: string; tone: Tone }> = {
   NEEDS_REVIEW: { label: "Needs review", tone: "warning" },
 };
 
+const ELIGIBILITY_LABELS = {
+  eligible: "Eligible for thesis",
+  ineligible: "Not yet eligible",
+  incomplete: "Incomplete profile",
+  unavailable: "Eligibility unavailable",
+};
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-background px-4 py-3">
@@ -21,14 +28,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function AcademicCard({ data }: { data: StudentDashboardData }) {
-  const { progress } = data;
+  const { eligibility } = data;
+  const { credits: progress, cgpaMinimum, belowCgpa } = eligibility;
   return (
     <Card
       title="Academic standing"
       badge={
         <StatusBadge
-          label={progress ? (progress.isEligible ? "Eligible for thesis" : "Not yet eligible") : "Incomplete profile"}
-          tone={progress?.isEligible ? "good" : "warning"}
+          label={ELIGIBILITY_LABELS[eligibility.status]}
+          tone={eligibility.status === "eligible" ? "good" : "warning"}
         />
       }
     >
@@ -65,11 +73,22 @@ function AcademicCard({ data }: { data: StudentDashboardData }) {
           />
         </div>
         <p className="mt-3 text-sm text-muted">
-          {progress.isEligible
+          {progress.remaining === 0
             ? `You have met the ${progress.required}-credit thesis requirement.`
-            : `You need ${progress.remaining} more ${progress.remaining === 1 ? "credit" : "credits"} to become eligible.`}
+            : `You need ${progress.remaining} more ${progress.remaining === 1 ? "credit" : "credits"} to meet the credit requirement.`}
         </p>
-      </div> : (
+      </div> : null}
+      {typeof cgpaMinimum === "number" && (
+        <p className="mt-3 text-sm text-muted">
+          {belowCgpa
+            ? `Your CGPA is below the general minimum of ${cgpaMinimum.toFixed(2)}.`
+            : `You meet the general CGPA requirement of ${cgpaMinimum.toFixed(2)}.`}
+        </p>
+      )}
+      {eligibility.status === "unavailable" && (
+        <p className="mt-6 text-sm text-muted">The thesis eligibility policy is unavailable.</p>
+      )}
+      {eligibility.status === "incomplete" && (
         <div className="mt-6 space-y-2 text-sm">
           <p className="text-muted">A complete academic profile is required for thesis eligibility.</p>
           <Link href="/student/profile" prefetch={false} className="font-medium text-brand underline underline-offset-4">
@@ -87,11 +106,9 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
     return (
       <Card title="Thesis group">
         <EmptyState title="You are not in a thesis group">
-          {data.progress
-            ? (data.progress.isEligible
-              ? "You meet the credit requirement to be part of a thesis group."
-              : `You can join a thesis group after completing ${data.progress.required} credits.`)
-            : "A complete academic profile is required to join a thesis group."}
+          {data.eligibility.status === "eligible"
+            ? "You meet the general academic requirements."
+            : "Check your academic standing for the current requirements."}
         </EmptyState>
       </Card>
     );

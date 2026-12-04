@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { evaluateForFaculty } from "@/lib/supervisors/requirements";
 import {
   facultyRulesSelect,
@@ -50,7 +51,8 @@ export async function submitSupervisorApplication(
         });
         if (!faculty) throw new Abort({ ok: false, code: "FACULTY_NOT_FOUND" });
 
-        const evaluation = evaluateForFaculty(applicant.context, toFacultyRules(faculty));
+        const policy = await readEligibilityPolicy(tx);
+        const evaluation = evaluateForFaculty(applicant.context, toFacultyRules(faculty), policy);
         if (!evaluation.meetsRequirements || !applicant.group) {
           throw new Abort({
             ok: false,

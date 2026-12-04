@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth/dal";
+import { isValidCgpaThreshold, isValidCreditAmount } from "@/lib/eligibility";
 import { prisma } from "@/lib/prisma";
 
 type ProfileValues = {
@@ -16,9 +17,6 @@ export type ProfileState = {
   message?: string;
   saved?: boolean;
 };
-
-// Prisma Int is signed 32-bit. This is a storage bound, not an academic limit.
-const MAX_CREDITS = 2_147_483_647;
 
 function readField(formData: FormData, field: keyof ProfileValues) {
   const value = formData.get(field);
@@ -45,10 +43,10 @@ export async function saveStudentProfile(
   if (department.length > 120 || !/\p{L}/u.test(department) || /\p{Cc}/u.test(department)) {
     errors.department = "Enter a department name of up to 120 characters.";
   }
-  if (!/^\d+$/.test(creditsText) || !Number.isInteger(completedCredits) || completedCredits > MAX_CREDITS) {
+  if (!/^\d+$/.test(creditsText) || !isValidCreditAmount(completedCredits)) {
     errors.completedCredits = "Enter completed credits as a non-negative whole number within the supported range.";
   }
-  if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(cgpaText) || cgpa > 4) {
+  if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(cgpaText) || !isValidCgpaThreshold(cgpa)) {
     errors.cgpa = "Enter a CGPA from 0.00 to 4.00 with up to two decimal places.";
   }
   if (Object.keys(errors).length) return { values, errors };

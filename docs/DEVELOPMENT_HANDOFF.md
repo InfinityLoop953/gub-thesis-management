@@ -4,7 +4,23 @@
 
 D1.1–D1.6 are complete on `feature/student-registration-verification`, based on `main` at `aa517de`. D1.1 added the requirements and handoff. D1.2 migrated the working database, added Administrator provisioning and handled nullable academic data. D1.3 added public registration and approval checks at login and session validation. D1.4 enabled Administrator sign-in, dashboard and approval. D1.5 and D1.6 verified the complete workflow and session lifecycle. This checkpoint records the approved mandatory scope before extended development.
 
-The mandatory checkpoint is `a201e5e`. E1 is complete on the feature branch and awaits review. E2 will add configurable thesis eligibility after approval. The original supervisor application workflow remains active. Student-managed teams and Research Cell Head review are part of the future [revised requirements](REQUIREMENTS.md).
+The mandatory checkpoint is `a201e5e` and the approved E1 checkpoint is `24c8d87`. E2–E4 are complete on the feature branch and await the final checkpoint commit. The original supervisor application workflow remains active. Student-managed teams and Research Cell Head review are part of the future [revised requirements](REQUIREMENTS.md).
+
+## E3 and E4 integration and final verification
+
+- **Headless Chrome:** seven scenario groups passed, with zero failures or skips. Two separate browser contexts covered registration, pending sign-in denial, approval, sign-out and session revocation, profile completion, and dynamic dashboard eligibility. The full demo sequence used 105 credits and 3.50 CGPA, raised the enabled credit threshold to 106, disabled credits, then raised the enabled CGPA minimum to 3.51. Settings and profile values survived an actual server restart. Field errors, save feedback, role-specific navigation and viewport overflow at 390 px and 1280 px were checked across the relevant screens.
+- **Production HTTP integration:** six scenario groups passed, with zero failures or skips. Covered existing student and faculty access, session restrictions, profile ownership, Administrator-only settings mutations, inclusive thresholds, current policy and profile enforcement on stale application submissions, completeness with criteria disabled, faculty-specific requirements and failure with missing or invalid policy. Valid application submission and history remained operational. Previously recorded application rows were preserved.
+- **Database:** a fresh isolated database applied all six migrations, seeded approved demo students and passed all 23 verifier checks. The working database matched the pre-E2 backup for all original records, foreign keys and existing schema/index definitions. The additive E2 policy retained its prototype defaults. SQLite integrity and foreign key checks passed. Earlier migrations and backups were preserved. The working database served only as a read-only backup source for mutation tests.
+- **Quality and repository:** lint, type checking, production build, Prisma schema validation, migration status and `git diff --check` passed. Reviewed eligibility and authorization paths against the E2 requirements. No application defect required a code change. Updated the README, requirements and handoff. Environment files, databases, backups, generated output and temporary browser/HTTP harnesses are ignored. No files are staged.
+- The [manual demonstration](../README.md#registration-profiles-and-dynamic-eligibility) gives exact isolated-copy commands and expected results. The policy remains global, academic records are self-reported, and existing application decisions have no retroactive re-evaluation. Recommended next phase after the checkpoint is student-managed team formation, subject to agreement on team membership and lifecycle rules.
+
+## E2 Administrator-configurable eligibility
+
+- An active Administrator can open **Thesis eligibility settings** from the Administrator dashboard, change the global credit and CGPA thresholds, and toggle each independently. Both thresholds remain stored when disabled. Server-side authorization, validation and save feedback are in place. The initial working policy is **105 completed credits enabled**, taken from the former `ACADEMIC_RULES.minEligibleCredits`, and **CGPA disabled** because the original general rule had no CGPA requirement. The inactive CGPA value is `0.00`. These are prototype settings.
+- Migration `20261203130000_global_eligibility_policy` creates and initializes one constrained `EligibilityPolicy` row. It is additive. Created verified SQLite online backups `prisma/e2-predeploy.db` and `prisma/e2-working-before.db`. Reviewed the generated SQL, rehearsed it on a separate copy and deployed it to the working database after verification. Existing rows, migration history, foreign keys, unique and partial unique indexes were preserved. Prisma Client was regenerated.
+- Dashboard standing, credit progress, group readiness, faculty directory, application form and application submission use the shared evaluator with the persisted policy. The directory loads the policy once, and the submission transaction reads it alongside applicant and supervisor data. Missing or invalid policy blocks eligibility. A complete profile remains mandatory even with both criteria disabled. Supervisor-specific criteria, group size, capacity and prior applications are preserved.
+- Ten isolated production HTTP scenario groups passed, covering role isolation, invalid settings, default behavior, exact and below-threshold values, independent switches, incomplete profiles, faculty requirements, stale submissions, failure with missing policy, policy repair, history and restart persistence. Lint, type checking, production build, Prisma schema validation and migration status passed. All six migrations, demo seeding and all 23 verifier checks passed on a fresh isolated database. SQLite checks passed on the rehearsal and working databases, including direct rejection of invalid policy rows on the rehearsal.
+- E2 added the Administrator settings page, form and action, persisted policy reader and migration. Updated the shared eligibility evaluator and its app and Prisma script consumers. Policy is global. There is no semester or department variation or retroactive application review.
 
 ## E1 academic profile management
 
@@ -67,11 +83,9 @@ The mandatory checkpoint is `a201e5e`. E1 is complete on the feature branch and 
 
 | Milestone | Work and expected files |
 | --- | --- |
-| E2 | Administrator-configurable global thesis eligibility after approval. |
-| E3 | Integration testing and bug fixing after E2 approval. |
-| E4 | Final verification and documentation. Commit only after approval. |
+| After E4 | Final checkpoint commit after approval. Proposed message is `feat: add configurable thesis eligibility policy`. |
 
 ## Verification and outstanding decisions
 
 - D1.1 verification was read-only inspection plus Git and documentation checks. Used `git status`, `git log`, `git branch`, `git switch`, `rg` and PowerShell file reads. Reviewed the bundled Next.js authentication, Cache Components and data security guidance. No runtime tests, migration rehearsal, database inspection or administrator provisioning took place.
-- The original 105-credit general eligibility rule remains active. Configurable criteria, additional academic fields and revised thesis lifecycle rules are outside E1.
+- The working database starts with the original 105-credit rule. Additional academic fields and revised thesis lifecycle rules remain outside the current scope.

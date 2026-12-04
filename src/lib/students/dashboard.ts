@@ -6,7 +6,8 @@ import type {
   ApplicationStatus,
 } from "@/generated/prisma/enums";
 import { requireRole } from "@/lib/auth/dal";
-import { getCreditProgress, hasCompleteAcademicProfile, isCreditEligible, type AcademicProfile } from "@/lib/eligibility";
+import { evaluateAcademicEligibility, type AcademicProfile, type EligibilityPolicy } from "@/lib/eligibility";
+import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
 
 export type GroupCompletion = "COMPLETE" | "NEEDS_MEMBERS" | "NEEDS_REVIEW";
@@ -14,7 +15,7 @@ export type GroupCompletion = "COMPLETE" | "NEEDS_MEMBERS" | "NEEDS_REVIEW";
 export type StudentDashboardData = AcademicProfile & {
   name: string;
   studentCode: string;
-  progress: ReturnType<typeof getCreditProgress> | null;
+  eligibility: ReturnType<typeof evaluateAcademicEligibility>;
   group: {
     name: string;
     memberCount: number;
@@ -30,11 +31,11 @@ export type StudentDashboardData = AcademicProfile & {
   } | null;
 };
 
-function getCompletion(members: AcademicProfile[]): GroupCompletion {
+function getCompletion(members: AcademicProfile[], policy: EligibilityPolicy | null): GroupCompletion {
   const { requiredGroupSize } = ACADEMIC_RULES;
   if (members.length < requiredGroupSize) return "NEEDS_MEMBERS";
   if (members.length > requiredGroupSize) return "NEEDS_REVIEW";
-  return members.every((member) => hasCompleteAcademicProfile(member) && isCreditEligible(member.completedCredits))
+  return members.every((member) => evaluateAcademicEligibility(member, policy).status === "eligible")
     ? "COMPLETE"
     : "NEEDS_REVIEW";
 }
@@ -91,6 +92,7 @@ export async function getStudentDashboard(): Promise<StudentDashboardData | null
     },
   });
   if (!student) return null;
+  const policy = await readEligibilityPolicy(prisma);
 
   const group = student.memberships[0]?.group ?? null;
   // Prefer the active application. Otherwise show the most recent outcome.
@@ -107,12 +109,12 @@ export async function getStudentDashboard(): Promise<StudentDashboardData | null
     department: student.department,
     cgpa: student.cgpa,
     completedCredits: student.completedCredits,
-    progress: hasCompleteAcademicProfile(student) ? getCreditProgress(student.completedCredits) : null,
+    eligibility: evaluateAcademicEligibility(student, policy),
     group: group && {
       name: group.name,
       memberCount: group.members.length,
       requiredSize: ACADEMIC_RULES.requiredGroupSize,
-      completion: getCompletion(group.members.map((m) => m.student)),
+      completion: getCompletion(group.members.map((m) => m.student), policy),
       allocationStatus: group.allocationStatus,
       members: group.members.map((m) => ({
         key: m.id,

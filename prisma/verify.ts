@@ -5,7 +5,8 @@ import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { ACADEMIC_RULES } from "../src/config/academic";
 import { canAccessPortal } from "../src/config/auth";
-import { isCreditEligible } from "../src/lib/eligibility";
+import { evaluateAcademicEligibility } from "../src/lib/eligibility";
+import { readEligibilityPolicy } from "../src/lib/eligibility-policy";
 
 // Constraint tests run inside a transaction that is always rolled back.
 class Rollback extends Error {}
@@ -38,7 +39,7 @@ async function main() {
 
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }) });
   try {
-    const [users, students, faculty, groups, members, applications] = await Promise.all([
+    const [users, students, faculty, groups, members, applications, policy] = await Promise.all([
       prisma.user.findMany(),
       prisma.student.findMany({ include: { user: true } }),
       prisma.faculty.findMany(),
@@ -47,7 +48,9 @@ async function main() {
       }),
       prisma.groupMember.count(),
       prisma.application.count(),
+      readEligibilityPolicy(prisma),
     ]);
+    if (!policy) throw new Error("A valid thesis eligibility policy is required.");
     console.log(
       `Counts: users=${users.length} students=${students.length} faculty=${faculty.length} groups=${groups.length} members=${members} applications=${applications}`,
     );
@@ -77,14 +80,13 @@ async function main() {
       group.members.length === ACADEMIC_RULES.requiredGroupSize,
     );
     check(
-      "All group members meet the credit threshold",
-      group.members.every((m) => isCreditEligible(m.student.completedCredits)),
+      "All group members meet the persisted eligibility policy",
+      group.members.every((m) => evaluateAcademicEligibility(m.student, policy).status === "eligible"),
     );
 
-    const ineligible = students.filter((s) => !isCreditEligible(s.completedCredits));
     const memberIds = new Set(group.members.map((m) => m.studentId));
-    check("Exactly one ineligible student", ineligible.length === 1);
-    check("Ineligible student is outside the group", !memberIds.has(ineligible[0]?.id));
+    const outsideGroup = students.filter((student) => !memberIds.has(student.id));
+    check("Exactly one seeded student is outside the group", outsideGroup.length === 1);
 
     check("Passwords are bcrypt hashes", users.every((u) => /^\$2[aby]\$12\$/.test(u.passwordHash)));
     check("Password hashes are unique", new Set(users.map((u) => u.passwordHash)).size === users.length);
@@ -92,7 +94,7 @@ async function main() {
     check("Wrong password is rejected", !(await bcrypt.compare(`${password}x`, users[0].passwordHash)));
 
     const [first, second] = faculty;
-    const outsider = ineligible[0];
+    const outsider = outsideGroup[0];
     const memberId = group.members[0].studentId;
 
     await prisma
@@ -161,7 +163,7 @@ async function main() {
           data: { groupId: group.id, facultyId: second.id, ...ROLLBACK_APPLICATION },
         });
         check("Group can reapply after rejection", Boolean(retry.id));
-        check("Ineligible test student is available", Boolean(outsider));
+        check("Student outside the group is available", Boolean(outsider));
 
         throw new Rollback();
       }, { timeout: 15000 })

@@ -52,6 +52,15 @@ enum AllocationStatus {
   ALLOCATED
 }
 
+// Global policy. The migration constrains the table to id = 1.
+model EligibilityPolicy {
+  id                Int     @id
+  minCredits        Int
+  minCreditsEnabled Boolean
+  minCgpa           Float
+  minCgpaEnabled    Boolean
+}
+
 model User {
   id           String   @id @default(cuid())
   email        String   @unique

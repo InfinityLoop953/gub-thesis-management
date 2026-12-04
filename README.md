@@ -26,6 +26,7 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 |---|---|
 | Student, faculty and Administrator sign-in, sign-out and role-based access | Implemented |
 | Student self-registration and Administrator account verification | Implemented |
+| Student academic profile and Administrator-managed global eligibility policy | Implemented |
 | Student dashboard: academic standing, credit progress, group, application status | Implemented |
 | Faculty directory with search, profiles and requirement checks | Implemented |
 | Supervisor application submission and My Applications page | Implemented |
@@ -39,7 +40,8 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 ### Implemented student functionality
 
 - **Registration:** create an account at `/register` with name, student ID, email, phone and password. An Administrator must approve the account before the student can sign in.
-- **Dashboard:** name, student ID, CGPA, completed credits, eligibility against the configured credit threshold, credit progress, thesis group members and completion, and the group's current application.
+- **Academic profile:** approved, active students can edit their own department, completed credits and CGPA at `/student/profile`. Account identity fields are read-only. Academic information is self-reported.
+- **Dashboard:** name, student ID, CGPA, completed credits, current general eligibility, credit progress when the criterion is enabled, thesis group members and completion, and the group's current application.
 - **Faculty directory:** search by name or research interest; designation, research interests, selection method, minimum CGPA where applicable, capacity, remaining places and availability; a per-supervisor checklist explaining whether the group meets measurable requirements.
 - **Applications:** the group leader can apply to a supervisor whose requirements are met, with research interests, group skills, motivation and an optional thesis idea. All active group members can view the group's application history and status.
 
@@ -49,11 +51,15 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 
 ### Account approval
 
-Sign in at `/login` as an active Administrator. At `/admin/dashboard`, use **Approve** beside a pending registration. The student can sign in after approval if the account is active. Pending and inactive accounts are also rejected when presenting an existing session. Approval leaves activation and academic records untouched. A new student's incomplete academic profile prevents thesis eligibility and application submission. Academic profile editing is planned.
+Sign in at `/login` as an active Administrator. At `/admin/dashboard`, use **Approve** beside a pending registration. The student can sign in after approval if the account is active. Pending and inactive accounts are also rejected when presenting an existing session. Approval verifies account access and leaves activation and self-reported academic information untouched.
+
+### Thesis eligibility settings
+
+An Administrator can open **Thesis eligibility settings** at `/admin/eligibility` and independently enable or disable the global minimum for completed credits and CGPA. The initial prototype policy enables **105 completed credits** and leaves **CGPA disabled** with a stored value of `0.00`. Both enabled thresholds are inclusive. Complete academic information is required even if both criteria are off. The application rechecks the current policy during submission and blocks eligibility when the policy is unavailable. Supervisors may apply additional requirements.
 
 ### Current supervisor application workflow
 
-The existing prototype uses pre-created groups, a fixed credit threshold, per-supervisor requirements and leader-only submission. A pending application appears in the group's history. Account approval does not approve a thesis application. The [revised requirements](docs/REQUIREMENTS.md) call for student-managed teams, configurable eligibility and Research Cell Head review. Those changes are future work.
+The existing prototype uses pre-created groups, the global eligibility policy, per-supervisor requirements and leader-only submission. A pending application appears in the group's history. Account approval is separate from thesis application decisions. Profile and policy changes affect new eligibility checks and preserve existing application records. The [revised requirements](docs/REQUIREMENTS.md) call for student-managed teams and Research Cell Head review in later phases.
 
 ## Technology stack
 
@@ -140,6 +146,12 @@ npm run dev
 
 Open <http://localhost:3000>. You will be redirected to the sign-in page.
 
+### Upgrade an existing SQLite installation
+
+1. Stop the application and other database writers. Verify the configured `DATABASE_URL` and use SQLite's backup API to make a dated backup of that database. Use a separate copy to rehearse all pending migrations.
+2. Run `npx prisma migrate deploy` against the rehearsal copy, then check migration status, SQLite integrity and foreign keys. Compare the existing records and partial unique indexes with the backup.
+3. Restore the intended working `DATABASE_URL` in your terminal and run `npx prisma migrate deploy`, `npm run db:generate` and `npx prisma migrate status`. Keep the recovery backup. Existing installations should retain their users, profile data and application history.
+
 ### Environment variables
 
 | Variable | Required | Purpose |
@@ -199,12 +211,24 @@ All accounts are fictional and use the `SEED_USER_PASSWORD` value from your `.en
 
 ## Manual demonstration
 
-### Student registration and verification
+### Registration, profiles and dynamic eligibility
 
-1. Start the development server against the isolated database above. Create an Administrator in that database with `npm run db:create-admin` if needed.
-2. Open `http://localhost:3000/register`, register a new student and confirm that the submission is pending. Try those credentials at `/login` and verify that sign-in is denied.
-3. Sign in as the Administrator and approve the pending registration. Check that the row disappears and the approved count increases.
-4. Sign out, stop the server with Ctrl+C and run `npm run dev` again in the same terminal. Sign in with the approved student credentials. The student dashboard should show **Incomplete profile**, and `/admin/dashboard` should redirect to the student dashboard.
+From the repository root, start the demonstration using a consistent copy of the existing default working database. The source is opened read-only. Start with the prototype policy on the copy.
+
+```powershell
+$env:DATABASE_URL = "file:./prisma/eligibility-demo-$([guid]::NewGuid()).db"
+node -e "const DB=require('better-sqlite3'); const db=new DB('prisma/dev.db',{readonly:true,fileMustExist:true}); db.backup(process.env.DATABASE_URL.slice(5)).then(()=>db.close()).catch(()=>process.exitCode=1);"
+if ($LASTEXITCODE -eq 0) { npm run dev -- --port 3002 }
+```
+
+Use a known active Administrator account from the copy. If needed, run `npm run db:create-admin` in the same terminal before starting the server. If settings differ on the copy, set credits to `105` enabled and CGPA to `0.00` disabled before continuing.
+
+1. Open `http://localhost:3002/register`, register a new student and confirm sign-in is denied while verification is pending.
+2. Sign in as Administrator and approve the student at `/admin/dashboard`. Sign out. Sign in as the student and confirm **Incomplete profile**.
+3. Open **Profile**, enter a department, `105` credits and `3.50` CGPA, save, and return to the dashboard. Confirm **Eligible for thesis**.
+4. In a separate browser context, sign in as Administrator and open **Thesis eligibility settings**. Enable both criteria and save `106` credits and `3.50` CGPA. Reload the student dashboard and confirm **Not yet eligible**.
+5. Disable credits and save. Reload the dashboard and confirm eligibility returns. Set the enabled CGPA threshold to `3.51`, save and reload. Confirm the student becomes ineligible.
+6. Stop the server with Ctrl+C, restart it in the same terminal with `npm run dev -- --port 3002`, and reload the student profile and policy page. Confirm the profile values, policy and eligibility status persist.
 
 ### Original supervisor application prototype
 
@@ -246,7 +270,8 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 | Assumption | Current value |
 |---|---|
-| Minimum completed credits for thesis eligibility | 105 |
+| Default minimum completed credits | 105, enabled |
+| Default minimum CGPA | 0.00 stored, disabled |
 | Required thesis group size | 3 active members |
 | Who may submit a supervisor application | The active group leader only |
 | Supervisor selection methods | Minimum CGPA, Interview, Proposal review |
@@ -260,6 +285,7 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 - No faculty review, acceptance, rejection or withdrawal yet, so a pending application blocks the group until those features exist.
 - Thesis groups can only be created through the seed script.
+- Academic information is self-reported. The eligibility policy is global and does not vary by semester or department.
 - No login rate limiting, password reset or university single sign-on.
 - SQLite is suitable for a single-server prototype, not a multi-server deployment.
 - `npm audit` reports an advisory in a dependency of the Prisma CLI (a development tool). The suggested automatic fix downgrades Prisma and is not applied.
@@ -268,7 +294,7 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 ## Roadmap
 
-The revised workflow and open decisions are documented in [requirements](docs/REQUIREMENTS.md). Upcoming work includes academic profile editing, configurable eligibility, team formation, Research Cell Head review, final thesis allocation and notifications.
+The revised workflow and open decisions are documented in [requirements](docs/REQUIREMENTS.md). Upcoming work includes student-managed team formation, Research Cell Head review, final thesis allocation and notifications.
 
 ## License
 

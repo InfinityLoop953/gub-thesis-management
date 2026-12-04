@@ -9,6 +9,7 @@ import {
   toInterests,
 } from "@/lib/applications/applicant";
 import { requireRole } from "@/lib/auth/dal";
+import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
 import {
   evaluateForFaculty,
@@ -61,17 +62,20 @@ export async function getFacultyDirectory(
   const applicant = await loadApplicant(prisma, user.id);
   if (!applicant) return null;
 
-  const records = await prisma.faculty.findMany({
-    orderBy: { user: { name: "asc" } },
-    select: facultyRulesSelect,
-  });
+  const [records, policy] = await Promise.all([
+    prisma.faculty.findMany({
+      orderBy: { user: { name: "asc" } },
+      select: facultyRulesSelect,
+    }),
+    readEligibilityPolicy(prisma),
+  ]);
 
   const faculty = records.flatMap((record): FacultyDirectoryEntry[] => {
     const researchInterests = toInterests(record.researchInterests);
     if (!matchesFacultySearch(query, record.user.name, researchInterests)) return [];
 
     const rules = toFacultyRules(record);
-    const evaluation = evaluateForFaculty(applicant.context, rules);
+    const evaluation = evaluateForFaculty(applicant.context, rules, policy);
     return [
       {
         id: record.id,
@@ -95,7 +99,7 @@ export async function getFacultyDirectory(
     query,
     totalFaculty: records.length,
     groupName: applicant.group?.name ?? null,
-    readiness: evaluateGroupReadiness(applicant.context),
+    readiness: evaluateGroupReadiness(applicant.context, policy),
     permissionNote: applicant.group && !applicant.canSubmit ? LEADER_ONLY_MESSAGE : null,
     faculty,
   };
