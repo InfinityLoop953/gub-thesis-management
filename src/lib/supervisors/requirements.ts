@@ -16,6 +16,7 @@ export type RequirementCheck = {
 };
 
 export type ApplicantContext = {
+  isManagedTeam: boolean;
   viewer: AcademicProfile;
   // null means the student has no active thesis group.
   members: AcademicProfile[] | null;
@@ -199,7 +200,15 @@ function cgpaCheck(
 const allPassed = (checks: RequirementCheck[]) =>
   checks.every((check) => check.outcome !== "not_met");
 
+const managedTeamRestriction: RequirementCheck = {
+  key: "managed-team",
+  label: "Student-managed team",
+  outcome: "not_met",
+  detail: "Student-managed teams will submit through the revised proposal workflow.",
+};
+
 export function evaluateGroupReadiness(context: ApplicantContext, policy: EligibilityPolicy | null) {
+  if (context.isManagedTeam) return { meetsRequirements: false, checks: [managedTeamRestriction] };
   const checks = [
     groupSizeCheck(context),
     academicCheck(context, policy),
@@ -209,6 +218,7 @@ export function evaluateGroupReadiness(context: ApplicantContext, policy: Eligib
 }
 
 export function evaluateForFaculty(context: ApplicantContext, faculty: FacultyRules, policy: EligibilityPolicy | null) {
+  if (context.isManagedTeam) return { meetsRequirements: false, checks: [managedTeamRestriction] };
   const checks = [
     groupSizeCheck(context),
     academicCheck(context, policy),

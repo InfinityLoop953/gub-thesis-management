@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatAcademicPeriodName } from "@/lib/format";
 import type {
   GroupCompletion,
   StudentDashboardData,
@@ -6,6 +7,7 @@ import type {
 import { APPLICATION_STATUS, Card, EmptyState, StatusBadge, type Tone } from "./ui";
 
 const COMPLETION: Record<GroupCompletion, { label: string; tone: Tone }> = {
+  MANAGED: { label: "Student-managed team", tone: "neutral" },
   COMPLETE: { label: "Complete", tone: "good" },
   NEEDS_MEMBERS: { label: "Incomplete", tone: "warning" },
   NEEDS_REVIEW: { label: "Needs review", tone: "warning" },
@@ -110,6 +112,7 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
             ? "You meet the general academic requirements."
             : "Check your academic standing for the current requirements."}
         </EmptyState>
+        <Link href="/student/team" prefetch={false} className="mt-3 inline-block text-sm font-medium text-brand underline">Open Team page</Link>
       </Card>
     );
   }
@@ -119,9 +122,12 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-semibold">{group.name}</p>
         <p className="shrink-0 text-sm text-muted tabular-nums">
-          {group.memberCount} of {group.requiredSize} members
+          {group.completion === "MANAGED"
+            ? (group.memberCount === 1 ? "Solo team" : `${group.memberCount} members`)
+            : `${group.memberCount} of ${group.requiredSize} members`}
         </p>
       </div>
+      {group.period && <p className="mt-1 text-sm text-muted">{formatAcademicPeriodName(group.period)}</p>}
       <ul className="mt-4 divide-y divide-border">
         {group.members.map((member) => (
           <li key={member.key} className="flex items-center justify-between gap-3 py-2.5">
@@ -135,6 +141,7 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
           </li>
         ))}
       </ul>
+      <Link href="/student/team" prefetch={false} className="mt-3 inline-block text-sm font-medium text-brand underline">Open Team page</Link>
     </Card>
   );
 }
@@ -145,7 +152,9 @@ function ApplicationCard({ data }: { data: StudentDashboardData }) {
     return (
       <Card title="Supervisor application">
         <EmptyState title="No application yet">
-          {group
+          {group?.completion === "MANAGED"
+            ? "Student-managed teams will submit through the revised proposal workflow."
+            : group
             ? "Your group has not submitted a supervisor application."
             : "Applications are submitted by complete thesis groups."}
         </EmptyState>

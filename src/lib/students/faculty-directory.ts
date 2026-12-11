@@ -100,7 +100,7 @@ export async function getFacultyDirectory(
     totalFaculty: records.length,
     groupName: applicant.group?.name ?? null,
     readiness: evaluateGroupReadiness(applicant.context, policy),
-    permissionNote: applicant.group && !applicant.canSubmit ? LEADER_ONLY_MESSAGE : null,
+    permissionNote: applicant.group && !applicant.context.isManagedTeam && !applicant.canSubmit ? LEADER_ONLY_MESSAGE : null,
     faculty,
   };
 }

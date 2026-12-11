@@ -30,6 +30,13 @@ enum MembershipStatus {
   LEFT
 }
 
+enum TeamInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
 // ACCEPTED means the supervisor agreed. It is not final thesis allocation.
 enum ApplicationStatus {
   PENDING
@@ -76,6 +83,7 @@ model AcademicPeriod {
   proposalSubmissionClosesAt   DateTime?
   createdAt                    DateTime             @default(now())
   updatedAt                    DateTime             @updatedAt
+  teams                        ThesisGroup[]
 
   @@unique([academicYear, semester])
   @@unique([status], map: "AcademicPeriod_one_current", where: raw("\"status\" = 'CURRENT'"))
@@ -133,6 +141,8 @@ model Student {
 
   user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   memberships           GroupMember[]
+  sentTeamInvitations     TeamInvitation[] @relation("TeamInviter")
+  receivedTeamInvitations TeamInvitation[] @relation("TeamRecipient")
   submittedApplications Application[] @relation("ApplicationSubmitter")
 }
 
@@ -160,6 +170,7 @@ model ThesisGroup {
   status    GroupStatus @default(FORMING)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
+  academicPeriodId String?
 
   // Final allocation is a separate step from an ACCEPTED application.
   allocationStatus   AllocationStatus @default(NOT_ALLOCATED)
@@ -170,7 +181,10 @@ model ThesisGroup {
   allocatedFaculty Faculty?      @relation("FinalSupervisor", fields: [allocatedFacultyId], references: [id], onDelete: Restrict)
   members          GroupMember[]
   applications     Application[]
+  invitations      TeamInvitation[]
+  academicPeriod   AcademicPeriod? @relation(fields: [academicPeriodId], references: [id], onDelete: Restrict)
 
+  @@index([academicPeriodId])
   @@index([allocatedFacultyId])
 }
 
@@ -186,12 +200,31 @@ model GroupMember {
   group   ThesisGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
   student Student     @relation(fields: [studentId], references: [id], onDelete: Restrict)
 
-  @@unique([groupId, studentId])
+  @@index([studentId, groupId])
   // A student can have only one ACTIVE membership.
   @@unique([studentId], map: "GroupMember_one_active_group_per_student", where: raw("status = 'ACTIVE'"))
   // A group can have only one ACTIVE leader.
   @@unique([groupId], map: "GroupMember_one_active_leader_per_group", where: raw("role = 'LEADER' AND status = 'ACTIVE'"))
   @@index([groupId, status])
+}
+
+model TeamInvitation {
+  id          String               @id @default(cuid())
+  groupId     String
+  inviterId   String
+  recipientId String
+  status      TeamInvitationStatus @default(PENDING)
+  createdAt   DateTime             @default(now())
+  resolvedAt  DateTime?
+
+  group     ThesisGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  inviter   Student     @relation("TeamInviter", fields: [inviterId], references: [id], onDelete: Restrict)
+  recipient Student     @relation("TeamRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, recipientId], map: "TeamInvitation_one_pending_per_recipient", where: raw("\"status\" = 'PENDING'"))
+  @@index([groupId, status])
+  @@index([recipientId, status])
+  @@index([inviterId])
 }
 
 model Application {

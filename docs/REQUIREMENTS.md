@@ -17,12 +17,21 @@
 - Administrators enter minute-precision Asia/Dhaka times. The system stores UTC instants. A window opens at its opening timestamp and closes at its closing timestamp. The reorganization deadline is passed at its exact timestamp. Team changes after submission or approval need separate permission rules.
 - Administrators may extend, shorten or reopen current windows. Stale edits and stale current-period decisions are rejected. The Administrator interface must require confirmation before replacement or archiving.
 - Administrators can create and edit drafts, publish and replace the current period, archive without replacement, and view archived details. The student dashboard displays the current schedule for approved active students regardless of academic eligibility. The Project Owner accepted these workflows on an isolated database, and the working database has the academic period migration.
-- The original application workflow runs without academic period restrictions. Student Team Formation is the next planned milestone. Team and revised proposal workflows will define how to enforce the schedules. Thesis A, B and C offerings and review remain future work.
+- The original application workflow runs without academic period restrictions. Student Team Formation uses the published period schedule as described below. Schedule rules for revised proposals and Thesis A, B and C offerings and review remain future work.
+
+## Student Team Formation
+
+- A managed team is linked to the current academic period. One to three members, including solo participation, is a provisional software rule. An active student can belong to only one team globally, and each live managed team has exactly one active leader.
+- Leaders invite by exact student code. Recipients must explicitly accept. The backend checks current eligibility, account access, capacity and scheduling. It retains invitation outcomes and separate membership intervals when students leave and rejoin. Cross-batch participation needs no batch filter.
+- New team creation and first-time admission require the formation window. After formation closes and before the reorganization cutoff, admission to an existing team is limited to former managed-team members from that same period with no active membership. Departures, transfers and solo dissolution stop at the reorganization cutoff even if formation remains open. Leaving does not guarantee admission. Previous-period and legacy rosters, application history and supervisor allocations are protected.
+- Approved, active students use `/student/team` to create a solo team, search by exact student code, manage invitations, review membership history and confirm allowed roster changes. The dashboard links to the Team page and summarizes the current roster and period. The coordinator accepted the implementation based on automated verification and Project Owner testing of most workflows in isolation. The working database has the student-teams migration. Managed teams will submit through the revised proposal workflow. The original prototype retains its three-member legacy rule.
 
 ## Planned revised workflow
 
+Faculty and Research Cell Management is the next planned milestone. Revised proposals, supervisor-approved roster changes and continuing thesis progression remain deferred.
+
 - **Roles.** Student, Faculty or Supervisor, Research Cell Head, and Administrator.
-- **Teams.** Students choose their own teammates. Solo and cross-batch teams are allowed, subject to eligibility. Students may reorganize within a designated period. Later changes involve the supervisor. Preserve membership history in a later phase.
+- **Teams.** Students choose their own teammates. Solo and cross-batch participation are allowed, subject to eligibility. Students may reorganize within a designated period, with membership history retained. Supervisor-approved changes are planned for a later phase.
 - **Applications.** Students form their teams and choose a preferred supervisor before submitting a proposal. A student can participate in only one active application. The Research Cell Head discusses applications with faculty offline and records approval or rejection. Rejections include visible review comments. Students can reapply, and historical applications are preserved.
 - **Supervision capacity.** There is no mandatory fixed limit. Future limits are optional and configurable, and count active teams. Solo theses count as one team.
 - **Academic progression.** Thesis is offered every semester. Thesis A, B and C span three semesters, with students at different stages in the same semester. Two withdrawals require administrative attention.

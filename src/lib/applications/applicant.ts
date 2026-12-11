@@ -35,6 +35,7 @@ export async function loadApplicant(db: Db, userId: string): Promise<Applicant |
             select: {
               id: true,
               name: true,
+              academicPeriodId: true,
               members: {
                 where: { status: "ACTIVE" },
                 orderBy: [{ role: "asc" }, { joinedAt: "asc" }, { id: "asc" }],
@@ -62,11 +63,13 @@ export async function loadApplicant(db: Db, userId: string): Promise<Applicant |
 
   const membership = student.memberships[0];
   const group = membership?.group ?? null;
+  const isManagedTeam = Boolean(group?.academicPeriodId);
   const isLeader = membership?.role === "LEADER";
 
   return {
     studentId: student.id,
     context: {
+      isManagedTeam,
       viewer: {
         department: student.department,
         cgpa: student.cgpa,
@@ -91,7 +94,7 @@ export async function loadApplicant(db: Db, userId: string): Promise<Applicant |
         isYou: m.studentId === student.id,
       })),
     },
-    canSubmit: Boolean(group) && (!APPLICATION_RULES.leaderOnlySubmission || isLeader),
+    canSubmit: Boolean(group) && !isManagedTeam && (!APPLICATION_RULES.leaderOnlySubmission || isLeader),
   };
 }
 

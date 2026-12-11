@@ -34,7 +34,7 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 | Faculty dashboard | Placeholder only (name and role) |
 | Application review and decisions | Planned under the revised workflow |
 | Application withdrawal | Planned |
-| Group creation and invitations | Planned (groups are created by the seed script) |
+| Student-managed teams and invitations | Implemented, accepted after Project Owner testing and automated verification, and deployed to the working database. |
 | Topic approval and final thesis allocation | Planned |
 | Other administration and notifications | Planned |
 
@@ -60,7 +60,13 @@ An Administrator can open **Thesis eligibility settings** at `/admin/eligibility
 
 ### Current supervisor application workflow
 
-The existing prototype uses pre-created groups, the global eligibility policy, per-supervisor requirements and leader-only submission. A pending application appears in the group's history. Account approval is separate from thesis application decisions. Profile and policy changes affect new eligibility checks and preserve existing application records. The [revised requirements](docs/REQUIREMENTS.md) call for student-managed teams and Research Cell Head review in later phases.
+The prototype uses legacy pre-created groups of exactly three active members, the global eligibility policy, per-supervisor requirements and leader-only submission. A pending application appears in the group's history. Profile and policy changes affect new eligibility checks and preserve existing application records. Period-linked teams will submit through the revised proposal workflow. See the [requirements](docs/REQUIREMENTS.md).
+
+### Student Team page
+
+The G2 backend supports managed teams of one to three students, exact-code teammate lookup, invitations and membership history. New teams and first-time admissions require the current formation window. After it closes, only former members of a managed team in the same period may accept invitations into existing teams before the reorganization cutoff, and they must have no active membership. Leaving does not guarantee admission elsewhere. Previous-period memberships remain active until a later release or rollover workflow is approved.
+
+Open **Team** from the student navigation to create a solo team, search by exact student code, manage invitations, and view the roster and your membership history. Departures, leadership transfers and solo dissolution require confirmation. Previous-period teams and legacy groups remain read-only. The working database has migration `20261211120000_student_teams`. Use an isolated database for demo and mutation testing. To repeat the backend tests, run `node prisma/verify-student-teams.mjs prisma/g2-rehearsal.db` from the repository root with a migrated, empty-period fixture database containing the legacy demo group. The verifier opens the input read-only and runs mutations on its own new SQLite copy.
 
 ## Technology stack
 
@@ -292,6 +298,52 @@ Remove-Item Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue
 Remove-Variable periodDemoPassword -ErrorAction SilentlyContinue
 ```
 
+### Student teams (Project Owner verification)
+
+Run from the repository root in Windows PowerShell. This creates a new ignored SQLite database with all eight migrations and fictional accounts. The commands stop on any setup failure. Use a disposable student password, then choose an Administrator email and password at the masked prompt.
+
+```powershell
+$teamDemoDb = "prisma/team-owner-$([guid]::NewGuid()).db"
+if (Test-Path -LiteralPath $teamDemoDb) { throw "Verification database already exists." }
+$env:DATABASE_URL = "file:./$teamDemoDb"
+node -e "const DB=require('better-sqlite3'); const p=process.env.DATABASE_URL.slice(5); if(!/^\.\/prisma\/team-owner-[a-f0-9-]{36}\.db$/.test(p)) throw Error('Unexpected demo target'); const db=new DB(p); db.pragma('user_version=0'); db.close();"
+if ($LASTEXITCODE) { throw "Isolated database initialization failed." }
+.\node_modules\.bin\prisma.cmd migrate deploy
+if ($LASTEXITCODE) { throw "Migration failed." }
+.\node_modules\.bin\prisma.cmd migrate status
+if ($LASTEXITCODE) { throw "Unexpected migration status." }
+.\node_modules\.bin\prisma.cmd migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+if ($LASTEXITCODE) { throw "Schema alignment failed." }
+npm.cmd run db:generate
+if ($LASTEXITCODE) { throw "Prisma Client generation failed." }
+$teamDemoPassword = Read-Host "Enter a disposable student password of at least 12 characters" -AsSecureString
+try {
+    $env:SEED_USER_PASSWORD = [pscredential]::new("demo", $teamDemoPassword).GetNetworkCredential().Password
+    npm.cmd run db:seed
+    if ($LASTEXITCODE) { throw "Demo seed failed." }
+    node prisma/setup-team-demo.mjs
+    if ($LASTEXITCODE) { throw "Team fixtures failed." }
+} finally {
+    Remove-Item Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable teamDemoPassword -ErrorAction SilentlyContinue
+}
+npm.cmd run db:create-admin
+if ($LASTEXITCODE) { throw "Administrator setup failed." }
+Write-Output "Isolated database: $teamDemoDb"
+npm.cmd run dev -- --hostname 127.0.0.1 --port 3002
+```
+
+Sign in at `http://127.0.0.1:3002/login`. The same disposable password applies to `team1@gub-thesis.test` through `team8@gub-thesis.test` and the standard demo accounts above. Codes are `TEAM-1` through `TEAM-8`. TEAM-1 through TEAM-6 are approved, eligible and ungrouped. TEAM-7 is approved but ineligible, and TEAM-8 has an incomplete profile. Use separate browser profiles or sign out between accounts.
+
+1. Before publishing a period, check **Team** at `/student/team` as TEAM-1. Creation should be unavailable. In the Administrator's browser, go to `/admin/academic-periods` and publish a Spring period with formation from one hour ago to two hours ahead, reorganization cutoff four hours ahead, and a valid proposal window. Enter Asia/Dhaka times and use the current year.
+2. Create solo teams as TEAM-1, TEAM-4 and TEAM-5. Confirm TEAM-1's dashboard shows **Solo team**. Try creation with TEAM-7 and TEAM-8. The page should explain the eligibility and profile restrictions.
+3. As TEAM-1, use exact code `TEAM-2` and send an invitation. Invite TEAM-2 from TEAM-4 as well. TEAM-2 should see both invitations. Accept TEAM-1's invitation and confirm TEAM-4's is cancelled. Search for your own code and an unknown code to check the unavailable feedback.
+4. As TEAM-1, invite TEAM-3. Have TEAM-3 decline, resend and accept. The team should fill to three and discovery should become unavailable. As TEAM-1, open **Transfer leadership to Demo Team Student 2**, cancel the confirmation, verify TEAM-1 remains leader, then repeat and confirm. TEAM-1 can now confirm **Leave team**. The membership should remain in history.
+5. As TEAM-2, invite TEAM-6 while formation is still open. Shorten the formation close to several minutes ago while keeping the earlier opening and future reorganization cutoff. Review the schedule change in the Administrator interface and confirm it. TEAM-6's pending invitation should become currently unavailable and still allow decline. As TEAM-2, invite former member TEAM-1, who can accept and should have separate old and new membership intervals.
+6. As TEAM-5, cancel a dissolution confirmation and verify the solo team remains. Then confirm dissolution and verify the history remains. Move the reorganization cutoff to the past. Existing rosters and history should stay readable and roster changes should be unavailable. Publish a replacement Summer period and verify previous-period roster protections and the global membership restriction.
+7. Sign in as legacy student `arif.hasan@gub-thesis.test` and confirm the Team page shows a read-only legacy roster. Legacy application history and the existing supervisor workflow remain available. A managed team should see the revised-proposal explanation and no prototype submission form. As faculty or Administrator, visit `/student/team` and confirm the role redirect.
+8. Stop the server with Ctrl+C. Clear the terminal override with `Remove-Item Env:DATABASE_URL,Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue`. Keep the isolated database if further review is needed.
+
 ## Production build
 
 ```powershell
@@ -334,7 +386,7 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 ## Known limitations
 
 - No faculty review, acceptance, rejection or withdrawal yet, so a pending application blocks the group until those features exist.
-- Thesis groups can only be created through the seed script.
+- Students do not yet have a Team page or student-facing team actions. The original workflow uses seeded legacy groups.
 - Academic information is self-reported. The eligibility policy is global and does not vary by semester or department.
 - No login rate limiting, password reset or university single sign-on.
 - SQLite is suitable for a single-server prototype, not a multi-server deployment.
@@ -344,7 +396,7 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 ## Roadmap
 
-The revised workflow and open decisions are documented in [requirements](docs/REQUIREMENTS.md). Upcoming work includes student-managed team formation, Research Cell Head review, final thesis allocation and notifications.
+Faculty and Research Cell Management is the next planned milestone. Revised proposals, supervisor-approved membership changes, thesis progression and final thesis allocation remain future work. See the [requirements](docs/REQUIREMENTS.md).
 
 ## License
 

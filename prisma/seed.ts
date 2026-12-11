@@ -74,6 +74,7 @@ async function main() {
         throw new Error("The current eligibility policy does not allow the demo group. Use a fresh demo database.");
       }
       await tx.application.deleteMany();
+      await tx.teamInvitation.deleteMany();
       await tx.groupMember.deleteMany();
       await tx.thesisGroup.deleteMany();
       await tx.student.deleteMany();

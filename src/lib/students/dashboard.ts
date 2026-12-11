@@ -10,7 +10,7 @@ import { evaluateAcademicEligibility, type AcademicProfile, type EligibilityPoli
 import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
 
-export type GroupCompletion = "COMPLETE" | "NEEDS_MEMBERS" | "NEEDS_REVIEW";
+export type GroupCompletion = "COMPLETE" | "NEEDS_MEMBERS" | "NEEDS_REVIEW" | "MANAGED";
 
 export type StudentDashboardData = AcademicProfile & {
   name: string;
@@ -20,6 +20,7 @@ export type StudentDashboardData = AcademicProfile & {
     name: string;
     memberCount: number;
     requiredSize: number;
+    period: { semester: string; academicYear: number } | null;
     completion: GroupCompletion;
     allocationStatus: AllocationStatus;
     members: { key: string; name: string; isLeader: boolean; isYou: boolean }[];
@@ -59,6 +60,7 @@ export async function getStudentDashboard(): Promise<StudentDashboardData | null
           group: {
             select: {
               name: true,
+              academicPeriodId: true,
               allocationStatus: true,
               members: {
                 where: { status: "ACTIVE" },
@@ -95,6 +97,13 @@ export async function getStudentDashboard(): Promise<StudentDashboardData | null
   const policy = await readEligibilityPolicy(prisma);
 
   const group = student.memberships[0]?.group ?? null;
+  // Schedule availability must not prevent the dashboard from showing the roster.
+  const teamPeriod = group?.academicPeriodId
+    ? await prisma.academicPeriod.findUnique({
+      where: { id: group.academicPeriodId },
+      select: { semester: true, academicYear: true },
+    }).catch(() => null)
+    : null;
   // Prefer the active application. Otherwise show the most recent outcome.
   const application = group
     ? (group.applications.find((a) =>
@@ -114,7 +123,8 @@ export async function getStudentDashboard(): Promise<StudentDashboardData | null
       name: group.name,
       memberCount: group.members.length,
       requiredSize: ACADEMIC_RULES.requiredGroupSize,
-      completion: getCompletion(group.members.map((m) => m.student), policy),
+      period: teamPeriod,
+      completion: group.academicPeriodId ? "MANAGED" : getCompletion(group.members.map((m) => m.student), policy),
       allocationStatus: group.allocationStatus,
       members: group.members.map((m) => ({
         key: m.id,
