@@ -27,6 +27,7 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 | Student, faculty and Administrator sign-in, sign-out and role-based access | Implemented |
 | Student self-registration and Administrator account verification | Implemented |
 | Student academic profile and Administrator-managed global eligibility policy | Implemented |
+| Academic period administration and student schedule | Implemented, accepted by the Project Owner, and migrated to the working SQLite database. |
 | Student dashboard: academic standing, credit progress, group, application status | Implemented |
 | Faculty directory with search, profiles and requirement checks | Implemented |
 | Supervisor application submission and My Applications page | Implemented |
@@ -149,7 +150,7 @@ Open <http://localhost:3000>. You will be redirected to the sign-in page.
 ### Upgrade an existing SQLite installation
 
 1. Stop the application and other database writers. Verify the configured `DATABASE_URL` and use SQLite's backup API to make a dated backup of that database. Use a separate copy to rehearse all pending migrations.
-2. Run `npx prisma migrate deploy` against the rehearsal copy, then check migration status, SQLite integrity and foreign keys. Compare the existing records and partial unique indexes with the backup.
+2. Run `npx prisma migrate deploy` against the rehearsal copy, then check migration status, SQLite integrity and foreign keys. Compare the existing records and partial unique indexes with the backup. With `DATABASE_URL` still pointing to the rehearsal copy, run `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`. Require exit code 0 and no differences before deploying to the working database.
 3. Restore the intended working `DATABASE_URL` in your terminal and run `npx prisma migrate deploy`, `npm run db:generate` and `npx prisma migrate status`. Keep the recovery backup. Existing installations should retain their users, profile data and application history.
 
 ### Environment variables
@@ -241,6 +242,55 @@ Use a known active Administrator account from the copy. If needed, run `npm run 
 7. Sign in as **farhana.islam@gub-thesis.test**. The faculty dashboard placeholder is shown, and student pages redirect back to it.
 
 To repeat the original application demonstration, create a new isolated demo database using the setup above.
+
+### Academic periods (Project Owner verification)
+
+Run these commands from the repository root in Windows PowerShell. The database is a new, Git-ignored file with fictional demo records. Use a disposable demo password and keep it out of command history and screenshots. The Administrator setup uses its own masked password prompt.
+
+```powershell
+$periodDemoDb = "prisma/period-owner-$([guid]::NewGuid()).db"
+if (Test-Path -LiteralPath $periodDemoDb) { throw "Verification database already exists." }
+$env:DATABASE_URL = "file:./$periodDemoDb"
+node -e "const DB=require('better-sqlite3'); const p=process.env.DATABASE_URL.slice(5); if(!/^\.\/prisma\/period-owner-[a-f0-9-]+\.db$/.test(p)) throw Error('Unexpected verification database'); new DB(p).close();"
+if ($LASTEXITCODE) { throw "Verification database creation failed." }
+.\node_modules\.bin\prisma.cmd migrate deploy
+if ($LASTEXITCODE) { throw "Migration failed." }
+.\node_modules\.bin\prisma.cmd migrate status
+if ($LASTEXITCODE) { throw "Migration status check failed." }
+node -e "const DB=require('better-sqlite3'); const db=new DB(process.env.DATABASE_URL.slice(5),{readonly:true,fileMustExist:true}); const n=db.prepare('SELECT count(*) FROM _prisma_migrations WHERE migration_name=? AND finished_at IS NOT NULL AND rolled_back_at IS NULL').pluck().get('20261204120000_academic_periods'); db.close(); if(n!==1) throw Error('Academic period migration missing');"
+if ($LASTEXITCODE) { throw "Academic period migration missing." }
+npm.cmd run db:generate
+if ($LASTEXITCODE) { throw "Prisma Client generation failed." }
+
+$periodDemoPassword = Read-Host "Enter a disposable demo student password" -AsSecureString
+$env:SEED_USER_PASSWORD = [pscredential]::new("demo", $periodDemoPassword).GetNetworkCredential().Password
+npm.cmd run db:seed
+if ($LASTEXITCODE) { throw "Demo seeding failed." }
+npm.cmd run db:create-admin
+if ($LASTEXITCODE) { throw "Administrator setup failed." }
+$periodDhakaNow = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'Bangladesh Standard Time')
+-24, -4, -1, 1, 4, 12, 18, 24 | ForEach-Object {
+    "{0,3}h  {1}" -f $_, $periodDhakaNow.AddHours($_).ToString('yyyy-MM-dd HH:mm')
+}
+npm.cmd run dev -- --port 3002
+```
+
+Use the printed Asia/Dhaka times as offsets from your test session. Recalculate them if much time has passed. Use the year of the printed Dhaka time and choose Spring for the first draft and Summer for the replacement.
+
+1. Sign in as the test Administrator at `http://localhost:3002/login`. From `/admin/dashboard`, open **Academic periods**. The list should be empty. Open **New academic period**, enter Spring and the year, and save without dates. Publishing should explain that the schedule is incomplete. Saving a second Spring draft for that year should report a duplicate.
+2. Reload the Spring detail page. Set formation to −4h through +4h, proposal submission to +12h through +18h, and the reorganization deadline to +24h. Save and publish. The list should show Spring as **Current**.
+3. In separate browser profiles, sign in as the fictional group leader and the ineligible demo student from the table above, using the demo password entered during setup. Both should see Spring on `/student/dashboard`, with **Open** formation, **Upcoming** proposals, and **Deadline pending**. Their eligibility badges should differ.
+4. On the Administrator detail page, move the formation close to −1h. Save to review the immediate closure. Cancel, then reload the student dashboard and confirm formation is still open. Repeat and confirm, then reload the student dashboard and confirm formation is closed. Move the close to +1h and confirm the change to reopen it. The semester and academic year should be fixed.
+5. Create the Summer draft with formation −24h through −4h, proposals −4h through −1h, and reorganization deadline −1h. Start publication, cancel the replacement, and verify Spring stays current. Repeat, acknowledge the consequence, and confirm. Students should see Summer with both windows closed and the deadline passed. Spring should appear as **Archived** with read-only details.
+6. Open the current Summer period, review **Archive current period**, and confirm. The list should retain both archived records. Student dashboards should report that no current period is published.
+7. Optionally run the [prototype application demonstration](#original-supervisor-application-prototype) on this copy with no current period, or run it first with Spring’s upcoming proposal window. A valid submission still follows the same eligibility, group, and supervisor rules. Use a new isolated copy for each submission scenario because one active application blocks a second submission.
+8. Stop the server with Ctrl+C. Clear the demo overrides in that terminal.
+
+```powershell
+Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+Remove-Item Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue
+Remove-Variable periodDemoPassword -ErrorAction SilentlyContinue
+```
 
 ## Production build
 

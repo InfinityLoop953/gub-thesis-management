@@ -52,6 +52,35 @@ enum AllocationStatus {
   ALLOCATED
 }
 
+enum AcademicSemester {
+  SPRING
+  SUMMER
+  FALL
+}
+
+enum AcademicPeriodStatus {
+  DRAFT
+  CURRENT
+  ARCHIVED
+}
+
+model AcademicPeriod {
+  id                           String               @id @default(cuid())
+  academicYear                 Int
+  semester                     AcademicSemester
+  status                       AcademicPeriodStatus @default(DRAFT)
+  teamFormationOpensAt         DateTime?
+  teamFormationClosesAt        DateTime?
+  teamReorganizationDeadlineAt DateTime?
+  proposalSubmissionOpensAt    DateTime?
+  proposalSubmissionClosesAt   DateTime?
+  createdAt                    DateTime             @default(now())
+  updatedAt                    DateTime             @updatedAt
+
+  @@unique([academicYear, semester])
+  @@unique([status], map: "AcademicPeriod_one_current", where: raw("\"status\" = 'CURRENT'"))
+}
+
 // Global policy. The migration constrains the table to id = 1.
 model EligibilityPolicy {
   id                Int     @id

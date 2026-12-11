@@ -4,7 +4,34 @@
 
 D1.1–D1.6 are complete on `feature/student-registration-verification`, based on `main` at `aa517de`. D1.1 added the requirements and handoff. D1.2 migrated the working database, added Administrator provisioning and handled nullable academic data. D1.3 added public registration and approval checks at login and session validation. D1.4 enabled Administrator sign-in, dashboard and approval. D1.5 and D1.6 verified the complete workflow and session lifecycle. This checkpoint records the approved mandatory scope before extended development.
 
-The mandatory checkpoint is `a201e5e` and the approved E1 checkpoint is `24c8d87`. E2–E4 are complete on the feature branch and await the final checkpoint commit. The original supervisor application workflow remains active. Student-managed teams and Research Cell Head review are part of the future [revised requirements](REQUIREMENTS.md).
+The mandatory checkpoint is `a201e5e`, the E1 checkpoint is `24c8d87`, and the E2–E4 eligibility checkpoint is `33d0090`. F2 starts from that eligibility checkpoint. The original supervisor application workflow remains active. Student-managed teams and Research Cell Head review are part of the future [revised requirements](REQUIREMENTS.md).
+
+## F5–F6.1 acceptance and deployment
+
+- The Project Owner accepted the isolated browser workflow, including draft and publication, dynamic schedule changes, confirmation cancellation, replacement, read-only archives, archive without replacement, eligibility-independent visibility and Administrator access restrictions. The F5 server was stopped and its database retained.
+- Deployed only `20261204120000_academic_periods` to `prisma/dev.db`. The verified recovery backup is `prisma/f61-working-before-academic-periods.db`. The new table is empty. All original business rows, sessions, schema objects, indexes and foreign keys matched the backup. All seven migration checksums matched the migration files and a fresh replay.
+- Prisma initially reported a textual predicate mismatch on `AcademicPeriod_one_current`. Aligned the Prisma raw predicate with the quoted `"status"` identifier in the applied SQL. The migration and working index were preserved. The working file's SHA-256 was identical before the correction and after the read-only smoke checks.
+- With `DATABASE_URL` set separately to the working database and a fresh isolated database migrated with `npx prisma migrate deploy`, ran `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`. Both returned 0 with no differences. Working `npx prisma migrate status`, `npm run db:validate`, `npm run db:generate`, lint, type checking, production build and Git whitespace checks passed. The build needed network access for the existing fonts.
+- The new production smoke test passed login-page access, anonymous route guards and an empty AcademicPeriod read via the regenerated Prisma Client on the working database. The isolated lifecycle suite passed date parsing, transitions, the one-current constraint, concurrency, stale actions and rollback. The isolated production HTTP suite passed 12 scenarios with zero failures or skips. The earlier 12 browser scenarios and F5 owner testing were accepted as prior evidence.
+- Future migration rehearsals must run the schema diff against the migrated isolated copy and require exit code 0 before working database deployment. Migration status and Prisma validation are separate checks.
+- Student Team Formation is the next planned milestone after coordinator review and checkpoint approval. Academic period windows currently display schedule information. The original prototype application flow retains its existing rules. Enforcement for student-managed teams and revised proposals remains future work.
+
+## F3–F4 academic period interfaces
+
+- The Administrator dashboard links to `/admin/academic-periods`. The list shows current, draft and archived periods. Create at `/admin/academic-periods/new` and manage at `/admin/academic-periods/[id]/edit`. The same detail route displays a read-only schedule for archived records.
+- Every Administrator page and Server Action checks the active Administrator session. The actions reuse F2 validation and transactions. Replacement and archiving require explicit confirmation, and the server checks the period and selection versions again. A schedule edit that immediately changes availability requires review. The confirmation is tied to the period version, proposed values and resulting effects, which are recalculated in the save transaction.
+- The authenticated student dashboard displays the current period and activity states in Asia/Dhaka independently of general eligibility. The schedule has its own loading, empty and unavailable states. A successful administrative write refreshes the schedule on subsequent dashboard visits. Existing prototype applications use their existing rules.
+- On isolated copies, the final headless Chrome suite passed 12 scenarios and the production HTTP suite passed 12, with no failures or skips. Chrome covered keyboard navigation, 390px and 1280px layouts, confirmation and cancellation, eligibility-independent schedule display, and persistence across restart. HTTP covered direct action authorization, invalid and stale submissions, schedule retrieval failure, and valid prototype application submission with no current period and with upcoming and closed proposal windows. SQLite integrity and foreign-key checks passed on the test copies. Lint, type checking, Prisma validation, production build and Git whitespace checks passed.
+- The verified F2 rehearsal supplied the isolated database for interface tests. F3–F4 adds no schema changes. The [isolated manual verification procedure](../README.md#academic-periods-project-owner-verification) remains available for review. Student team formation, revised proposals, Research Cell Head review, and stage progression remain outside this milestone.
+
+## F2 academic period database foundation
+
+- The additive `20261204120000_academic_periods` migration creates the empty `AcademicPeriod` table. The model uses Spring, Summer and Fall codes, a four-digit calendar year, and draft, current and archived statuses. SQLite enforces unique semester/year pairs, at most one current period, valid statuses, complete current schedules and strictly ordered date pairs. Scheduling columns use canonical ISO UTC text from the Prisma SQLite adapter. The migration preserves the existing tables, foreign keys, partial unique indexes and migration history.
+- `src/lib/academic-periods/schedule.ts` validates input, parses and formats minute-precision Asia/Dhaka times and calculates activity states from an explicit clock. It rejects nonexistent and ambiguous local times. Windows include their opening and exclude their closing. The reorganization deadline passes at its timestamp and provides no team-change permission.
+- `src/lib/academic-periods/periods.ts` provides server-only lookups and draft creation, editing, publication and archiving. Publication validates the candidate and the expected current selection inside one transaction, then archives the incumbent and publishes the draft. Edit timestamps detect stale forms. The current selection also includes the archived-record count to detect a publish-and-archive cycle that leaves the current slot empty again.
+- The six-migration working database was opened read-only during F2 for baseline checks and an online backup at `prisma/f2-1796401493729-backup.db`. The migration rehearsal and fresh installation passed integrity and foreign-key checks. Original records and schema definitions matched the backup after rehearsal. Working deployment occurred later in F6.1.
+- Deterministic checks passed under Asia/Dhaka and America/Los_Angeles. The isolated Prisma and SQLite checks covered time conversion, invalid dates, exact activity boundaries, duplicates, schedule constraints, overlapping windows, lifecycle transitions, concurrent publication, stale edits and selections, and rollback on a forced publication failure. The fresh isolated demo database passed all 23 existing verifier checks. Seven production HTTP regression scenarios passed, including auth and role isolation, eligibility changes, valid prototype submission during a closed period, and application history. Lint, type checking, Prisma validation, production build and Git whitespace checks passed.
+- F2 provided internal scheduling operations. F3–F4 added the interfaces and authorization described above. Detailed audit history, stage offerings and permission rules for team changes remain deferred.
 
 ## E3 and E4 integration and final verification
 
@@ -83,7 +110,9 @@ The mandatory checkpoint is `a201e5e` and the approved E1 checkpoint is `24c8d87
 
 | Milestone | Work and expected files |
 | --- | --- |
-| After E4 | Final checkpoint commit after approval. Proposed message is `feat: add configurable thesis eligibility policy`. |
+| E2–E4 | Configurable eligibility checkpoint committed as `33d0090`. |
+| F2 | Academic period schema, scheduling logic and isolated migration rehearsal. |
+| F3–F6.1 | Administrator management and student schedule implemented, accepted and deployed. Coordinator checkpoint approval pending. |
 
 ## Verification and outstanding decisions
 

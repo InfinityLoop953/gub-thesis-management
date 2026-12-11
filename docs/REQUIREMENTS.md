@@ -9,6 +9,16 @@
 - Administrators can set one global academic eligibility policy and independently enable or disable minimum credits and CGPA. Complete academic information is required regardless of the switches. The dashboard, group checks and application submission use the current stored policy.
 - Existing student and faculty access and historical application records are preserved. The original prototype still uses pre-created groups, supervisor-specific criteria and leader-only submission.
 
+## Approved academic period design
+
+- Each period has a unique calendar year and semester. The semester options are Spring, Summer and Fall.
+- A period begins as a draft. An Administrator explicitly makes it current. Publishing a replacement archives the previous current period in the same transaction. An Administrator can also archive the current period and leave the current slot empty. Archived periods are retained and read-only. The semester and year are fixed after publication.
+- Drafts may have incomplete schedules. The current period requires both team formation timestamps, the team reorganization deadline and both proposal submission timestamps. Each opening must precede its own closing. The windows may overlap, dates may overlap across periods, and the reorganization deadline may extend beyond either closing.
+- Administrators enter minute-precision Asia/Dhaka times. The system stores UTC instants. A window opens at its opening timestamp and closes at its closing timestamp. The reorganization deadline is passed at its exact timestamp. Team changes after submission or approval need separate permission rules.
+- Administrators may extend, shorten or reopen current windows. Stale edits and stale current-period decisions are rejected. The Administrator interface must require confirmation before replacement or archiving.
+- Administrators can create and edit drafts, publish and replace the current period, archive without replacement, and view archived details. The student dashboard displays the current schedule for approved active students regardless of academic eligibility. The Project Owner accepted these workflows on an isolated database, and the working database has the academic period migration.
+- The original application workflow runs without academic period restrictions. Student Team Formation is the next planned milestone. Team and revised proposal workflows will define how to enforce the schedules. Thesis A, B and C offerings and review remain future work.
+
 ## Planned revised workflow
 
 - **Roles.** Student, Faculty or Supervisor, Research Cell Head, and Administrator.
