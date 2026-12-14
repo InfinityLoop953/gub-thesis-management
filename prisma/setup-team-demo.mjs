@@ -22,7 +22,7 @@ try {
     const users = db.prepare("SELECT count(*) FROM User").pluck().get();
     const periods = db.prepare("SELECT count(*) FROM AcademicPeriod").pluck().get();
     const policy = db.prepare("SELECT minCredits, minCreditsEnabled, minCgpaEnabled FROM EligibilityPolicy WHERE id=1").get();
-    if (migrations !== 8 || migration !== 1 || users !== 6 || periods !== 0 ||
+    if (migrations < 8 || migration !== 1 || users !== 6 || periods !== 0 ||
         policy?.minCredits !== 105 || policy.minCreditsEnabled !== 1 || policy.minCgpaEnabled !== 0) {
       throw new Error("Expected a freshly migrated and seeded team-owner database with the default eligibility policy.");
     }

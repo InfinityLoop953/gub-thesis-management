@@ -31,7 +31,7 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 | Student dashboard: academic standing, credit progress, group, application status | Implemented |
 | Faculty directory with search, profiles and requirement checks | Implemented |
 | Supervisor application submission and My Applications page | Implemented |
-| Faculty dashboard | Placeholder only (name and role) |
+| Faculty profile and research cells | Implemented, accepted by the Project Owner, and deployed to the working database. |
 | Application review and decisions | Planned under the revised workflow |
 | Application withdrawal | Planned |
 | Student-managed teams and invitations | Implemented, accepted after Project Owner testing and automated verification, and deployed to the working database. |
@@ -48,7 +48,17 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 
 ### Implemented faculty functionality
 
-- Sign-in, sign-out and a protected faculty dashboard placeholder. Faculty cannot access student pages or student data.
+- Sign-in, sign-out and a protected faculty dashboard. In a database migrated for Research Cells, faculty can view their institutional profile, affiliations, Head responsibilities and supervision settings, and edit their own research interests.
+
+### Research cell management
+
+Administrators manage cells and affiliations from **Research cells** and institutional profiles and supervision settings from **Manage faculty**. Cells can be deactivated and reactivated. A cell can have one Head, or no Head. Faculty members can provisionally belong to and lead several cells. These are software rules pending institutional confirmation.
+
+Deactivation clears affected Head appointments. Faculty deactivation also revokes existing sessions while preserving affiliations, applications and allocations. Reactivation requires a fresh sign-in and explicit Head reappointment. Faculty keep their ordinary role after a Head replacement.
+
+Head authority requires an active faculty account and a current Head affiliation in the specific active cell. The working database has migration `20261214120000_research_cells`. Administrators can configure official cells separately once confirmed.
+
+Approved students can browse active cells and active affiliated faculty from **Research cells**, including before they join a team or qualify academically. Browse results show configured team limits and identify legacy selection criteria. Browsing creates no proposal, reservation or allocation. In the revised settings, a blank limit means no numerical limit is configured, zero means no new allocations, and a positive number is a faculty-wide team limit. Enforcement and continuing-team rules belong to future allocation work. The legacy Faculty directory still counts accepted applications for non-disbanded groups and keeps unaffiliated faculty visible.
 
 ### Account approval
 
@@ -156,8 +166,8 @@ Open <http://localhost:3000>. You will be redirected to the sign-in page.
 ### Upgrade an existing SQLite installation
 
 1. Stop the application and other database writers. Verify the configured `DATABASE_URL` and use SQLite's backup API to make a dated backup of that database. Use a separate copy to rehearse all pending migrations.
-2. Run `npx prisma migrate deploy` against the rehearsal copy, then check migration status, SQLite integrity and foreign keys. Compare the existing records and partial unique indexes with the backup. With `DATABASE_URL` still pointing to the rehearsal copy, run `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`. Require exit code 0 and no differences before deploying to the working database.
-3. Restore the intended working `DATABASE_URL` in your terminal and run `npx prisma migrate deploy`, `npm run db:generate` and `npx prisma migrate status`. Keep the recovery backup. Existing installations should retain their users, profile data and application history.
+2. Run `npx prisma migrate deploy` against the rehearsal copy and replay all migrations separately on a fresh isolated database. Check migration status, checksums, SQLite integrity and foreign keys. Compare the existing records and partial unique indexes with the backup. Run `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code` on both isolated databases. Require exit code 0 and no differences on both before deploying to the working database.
+3. Restore the intended working `DATABASE_URL` in your terminal and run `npx prisma migrate deploy`, `npm run db:generate` and `npx prisma migrate status`. Repeat the integrity, record preservation, checksum and schema-diff checks on the working database. Keep the recovery backup.
 
 ### Environment variables
 
@@ -245,7 +255,7 @@ Use a known active Administrator account from the copy. If needed, run `npm run 
 4. Return to the **Dashboard** and **Faculty directory**. Both reflect the pending application, and the Apply button is no longer shown.
 5. Sign out and sign in as **nadia.karim@gub-thesis.test**. Nadia can view the same application but cannot submit one (leader-only rule).
 6. Sign in as **mitu.sultana@gub-thesis.test**. The dashboard and directory explain why Mitu cannot apply.
-7. Sign in as **farhana.islam@gub-thesis.test**. The faculty dashboard placeholder is shown, and student pages redirect back to it.
+7. Sign in as **farhana.islam@gub-thesis.test**. The faculty dashboard is shown, and student pages redirect back to it.
 
 To repeat the original application demonstration, create a new isolated demo database using the setup above.
 
@@ -300,7 +310,7 @@ Remove-Variable periodDemoPassword -ErrorAction SilentlyContinue
 
 ### Student teams (Project Owner verification)
 
-Run from the repository root in Windows PowerShell. This creates a new ignored SQLite database with all eight migrations and fictional accounts. The commands stop on any setup failure. Use a disposable student password, then choose an Administrator email and password at the masked prompt.
+Run from the repository root in Windows PowerShell. This creates a new ignored SQLite database with all repository migrations and fictional accounts. The commands stop on any setup failure. Use a disposable student password, then choose an Administrator email and password at the masked prompt.
 
 ```powershell
 $teamDemoDb = "prisma/team-owner-$([guid]::NewGuid()).db"
@@ -343,6 +353,63 @@ Sign in at `http://127.0.0.1:3002/login`. The same disposable password applies t
 6. As TEAM-5, cancel a dissolution confirmation and verify the solo team remains. Then confirm dissolution and verify the history remains. Move the reorganization cutoff to the past. Existing rosters and history should stay readable and roster changes should be unavailable. Publish a replacement Summer period and verify previous-period roster protections and the global membership restriction.
 7. Sign in as legacy student `arif.hasan@gub-thesis.test` and confirm the Team page shows a read-only legacy roster. Legacy application history and the existing supervisor workflow remain available. A managed team should see the revised-proposal explanation and no prototype submission form. As faculty or Administrator, visit `/student/team` and confirm the role redirect.
 8. Stop the server with Ctrl+C. Clear the terminal override with `Remove-Item Env:DATABASE_URL,Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue`. Keep the isolated database if further review is needed.
+
+### Research cells (Project Owner verification)
+
+Run in a new Windows PowerShell terminal from the repository root. Keep this terminal for the isolated server. The commands create a new ignored SQLite file and stop on setup errors. Use a disposable password for the fictional faculty and student accounts.
+
+```powershell
+$researchDemoDb = "prisma/h-owner-$([guid]::NewGuid()).db"
+if (Test-Path -LiteralPath $researchDemoDb) { throw "Demo database already exists." }
+$env:DATABASE_URL = "file:./$researchDemoDb"
+node -e "const DB=require('better-sqlite3'); const p=process.env.DATABASE_URL.slice(5); if(!/^\.\/prisma\/h-owner-[a-f0-9-]{36}\.db$/.test(p)) throw Error('Unexpected demo target'); new DB(p).close();"
+if ($LASTEXITCODE) { throw "Isolated database initialization failed." }
+.\node_modules\.bin\prisma.cmd migrate deploy
+if ($LASTEXITCODE) { throw "Migration failed." }
+.\node_modules\.bin\prisma.cmd migrate status
+if ($LASTEXITCODE) { throw "Unexpected migration status." }
+.\node_modules\.bin\prisma.cmd migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+if ($LASTEXITCODE) { throw "Schema alignment failed." }
+npm.cmd run db:generate
+if ($LASTEXITCODE) { throw "Prisma Client generation failed." }
+$researchDemoPassword = Read-Host "Enter a disposable student and faculty password of at least 12 characters" -AsSecureString
+try {
+    $env:SEED_USER_PASSWORD = [pscredential]::new("demo", $researchDemoPassword).GetNetworkCredential().Password
+    npm.cmd run db:seed
+    if ($LASTEXITCODE) { throw "Demo seed failed." }
+    node prisma/setup-research-cell-demo.mjs
+    if ($LASTEXITCODE) { throw "Research cell fixtures failed." }
+} finally {
+    Remove-Item Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable researchDemoPassword -ErrorAction SilentlyContinue
+}
+Write-Output "Isolated database: $researchDemoDb"
+npm.cmd run db:create-admin
+if ($LASTEXITCODE) { throw "Administrator setup failed." }
+npm.cmd run dev -- --hostname 127.0.0.1 --port 3002
+```
+
+At the Administrator prompt, use `research-admin@gub-thesis.test` and a separate disposable password. Open `http://127.0.0.1:3002/login`. If port 3002 is busy, use another free port in both the command and URL. The seed and fixture commands above share the disposable student and faculty password.
+
+| Account | Starting fixture |
+| --- | --- |
+| `farhana.islam@gub-thesis.test` | Head of Demo Applied Computing |
+| `rafi.qadir@gub-thesis.test` | Head of Demo Interactive Systems and affiliated with Demo Applied Computing |
+| `kamal.uddin@gub-thesis.test` | Affiliated with Demo Interactive Systems |
+| `sara.noor@gub-thesis.test` | Unaffiliated faculty, visible in the legacy directory |
+| `arif.hasan@gub-thesis.test` | Approved, eligible leader of the legacy group |
+| `mitu.sultana@gub-thesis.test` | Approved, academically ineligible and ungrouped |
+
+1. As Administrator, open `/admin/research-cells`. Create a fictional cell, open it, add a faculty affiliation, and appoint its first Head. Verify that a duplicate code gives feedback and that a cell can exist without a Head.
+2. Sign in as Farhana in another browser profile at `/faculty/profile`. Verify the Head responsibility and edit research interests. Back in the Administrator profile, open Demo Applied Computing, start replacing Farhana with Rafi, cancel, and verify that Farhana stays Head. Repeat and confirm. Refresh Farhana’s existing faculty session and check that ordinary profile access remains while the Head label disappears.
+3. In `/admin/faculty`, edit Rafi’s revised limit to blank, zero, and a positive number. As Mitu, browse `/student/research-cells` and check the configured labels. Verify that both cells can list Rafi, contact and employee fields are absent, and no submission or reservation action appears.
+4. Deactivate and reactivate a cell. Verify disappearance and return in student discovery, preserved affiliations, and an empty Head appointment after reactivation.
+5. Deactivate a Head’s faculty account and verify the signed-in faculty browser returns to login on refresh. Verify that student discovery filters the inactive account. Reactivate it and verify that the old session still fails and a fresh sign-in has no Head appointment.
+6. As Arif, open `/student/faculty` and confirm that unaffiliated Sara remains visible. Verify the original application form and history flow with the legacy group. Mitu should still be ineligible for legacy submission.
+
+To exercise local faculty provisioning separately, stop the development server with Ctrl+C, keep the isolated `DATABASE_URL` set, and run `npm.cmd run db:create-faculty`. Read the displayed absolute target path, type `CREATE` only for the intended database, and use a fictional email and unique employee code. Enter and confirm the disposable password at the masked prompts. The CLI is for authorized local operators, and refuses collisions without changing the account. For real provisioning, use the institution’s approved credential delivery procedure.
+
+When finished, stop the development server with Ctrl+C, run `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue` and `Remove-Variable researchDemoDb -ErrorAction SilentlyContinue`, or close the isolated terminal. The database stays available for later review.
 
 ## Production build
 
@@ -396,7 +463,7 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 ## Roadmap
 
-Faculty and Research Cell Management is the next planned milestone. Revised proposals, supervisor-approved membership changes, thesis progression and final thesis allocation remain future work. See the [requirements](docs/REQUIREMENTS.md).
+Revised Thesis Proposal Submission is the next milestone after the Faculty and Research Cell Management Git checkpoint. Proposal screening, review, allocation, supervision limit enforcement, supervisor-approved membership changes, and continuing thesis progression remain future work. Official cell configuration and real faculty credential issuance and delivery procedures remain unconfirmed. See the [requirements](docs/REQUIREMENTS.md).
 
 ## License
 

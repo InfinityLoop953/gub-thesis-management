@@ -20,6 +20,8 @@ async function AdminDashboard() {
       <nav aria-label="Administrator tools" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-brand">
         <Link href="/admin/eligibility" prefetch={false} className="underline underline-offset-4">Thesis eligibility settings</Link>
         <Link href="/admin/academic-periods" prefetch={false} className="underline underline-offset-4">Academic periods</Link>
+        <Link href="/admin/research-cells" prefetch={false} className="underline underline-offset-4">Research cells</Link>
+        <Link href="/admin/faculty" prefetch={false} className="underline underline-offset-4">Manage faculty</Link>
       </nav>
       <dl className="mt-6 grid gap-3 sm:grid-cols-3">
         {summary.map(({ label, value }) => (

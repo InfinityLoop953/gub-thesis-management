@@ -28,7 +28,7 @@ export async function login(
     return { error: "Invalid email or password.", email };
   }
 
-  await createSession(user.id);
+  if (!(await createSession(user.id))) return { error: "Invalid email or password.", email };
   redirect(DASHBOARD_BY_ROLE[user.role]);
 }
 

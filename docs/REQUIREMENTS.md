@@ -26,11 +26,20 @@
 - New team creation and first-time admission require the formation window. After formation closes and before the reorganization cutoff, admission to an existing team is limited to former managed-team members from that same period with no active membership. Departures, transfers and solo dissolution stop at the reorganization cutoff even if formation remains open. Leaving does not guarantee admission. Previous-period and legacy rosters, application history and supervisor allocations are protected.
 - Approved, active students use `/student/team` to create a solo team, search by exact student code, manage invitations, review membership history and confirm allowed roster changes. The dashboard links to the Team page and summarizes the current roster and period. The coordinator accepted the implementation based on automated verification and Project Owner testing of most workflows in isolation. The working database has the student-teams migration. Managed teams will submit through the revised proposal workflow. The original prototype retains its three-member legacy rule.
 
+## Faculty and Research Cell Management
+
+The Project Owner completed and accepted all prescribed H5 manual verification scenarios. The Research Cell migration is applied to the working database.
+
+- Administrators manage cells, faculty institutional profiles and supervision settings. A cell may have multiple affiliations and at most one appointed Head, who must be affiliated and active. Faculty may provisionally affiliate with and lead several cells. These are software design choices pending institutional confirmation.
+- Deactivating a cell clears the appointment and retains its affiliations. Faculty deactivation clears appointments and existing sessions while preserving affiliations, application history and allocations. Reactivation does not restore appointments. Faculty can edit their own research interests.
+- Approved active students can browse active cells and active affiliated faculty. Browsing has no team, academic period or eligibility prerequisite and creates no selection, proposal, reservation or allocation. The legacy directory remains available to unaffiliated faculty under the original rules.
+- The optional revised limit is faculty-wide and measured in teams. Blank sets no numerical limit, zero sets no new allocations, and a positive value sets a limit for later enforcement. Legacy capacity and screening keep their existing behavior. Continuing team workload rules are deferred.
+
 ## Planned revised workflow
 
-Faculty and Research Cell Management is the next planned milestone. Revised proposals, supervisor-approved roster changes and continuing thesis progression remain deferred.
+Revised Thesis Proposal Submission is the next milestone. Official cell configuration, real faculty credential issuance and delivery procedures, and revised proposal screening requirements remain unconfirmed. Proposal submission, review, allocation, capacity enforcement, supervisor-approved roster changes and continuing thesis progression remain deferred.
 
-- **Roles.** Student, Faculty or Supervisor, Research Cell Head, and Administrator.
+- **Roles.** Student, Faculty or Supervisor, and Administrator. Research Cell Head authority is an additional assignment for an active faculty account, scoped to a specific active cell.
 - **Teams.** Students choose their own teammates. Solo and cross-batch participation are allowed, subject to eligibility. Students may reorganize within a designated period, with membership history retained. Supervisor-approved changes are planned for a later phase.
 - **Applications.** Students form their teams and choose a preferred supervisor before submitting a proposal. A student can participate in only one active application. The Research Cell Head discusses applications with faculty offline and records approval or rejection. Rejections include visible review comments. Students can reapply, and historical applications are preserved.
 - **Supervision capacity.** There is no mandatory fixed limit. Future limits are optional and configurable, and count active teams. Solo theses count as one team.
