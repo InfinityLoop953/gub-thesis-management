@@ -33,8 +33,9 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 | Supervisor application submission and My Applications page | Implemented |
 | Faculty profile and research cells | Implemented, accepted by the Project Owner, and deployed to the working database. |
 | Application review and decisions | Planned under the revised workflow |
-| Application withdrawal | Planned |
+| Legacy application withdrawal | Planned |
 | Student-managed teams and invitations | Implemented, accepted after Project Owner testing and automated verification, and deployed to the working database. |
+| Revised thesis proposal submission, history, and withdrawal | Implemented, accepted after Project Owner testing and automated verification, and deployed to the working database. |
 | Topic approval and final thesis allocation | Planned |
 | Other administration and notifications | Planned |
 
@@ -70,7 +71,7 @@ An Administrator can open **Thesis eligibility settings** at `/admin/eligibility
 
 ### Current supervisor application workflow
 
-The prototype uses legacy pre-created groups of exactly three active members, the global eligibility policy, per-supervisor requirements and leader-only submission. A pending application appears in the group's history. Profile and policy changes affect new eligibility checks and preserve existing application records. Period-linked teams will submit through the revised proposal workflow. See the [requirements](docs/REQUIREMENTS.md).
+The prototype uses legacy pre-created groups of exactly three active members, the global eligibility policy, per-supervisor requirements and leader-only submission. A pending application appears in the group's history. Profile and policy changes affect new eligibility checks and preserve existing application records. Period-linked teams submit through the separate revised proposal workflow. See the [requirements](docs/REQUIREMENTS.md).
 
 ### Student Team page
 
@@ -463,7 +464,70 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 ## Roadmap
 
-Revised Thesis Proposal Submission is the next milestone after the Faculty and Research Cell Management Git checkpoint. Proposal screening, review, allocation, supervision limit enforcement, supervisor-approved membership changes, and continuing thesis progression remain future work. Official cell configuration and real faculty credential issuance and delivery procedures remain unconfirmed. See the [requirements](docs/REQUIREMENTS.md).
+Revised Thesis Proposal Submission is deployed to the working database. The Project Owner tested most I5 scenarios and reported readiness to proceed with no blockers. The coordinator accepted the combined manual and automated evidence. Research Cell Head Review and Supervisor Allocation is the next milestone after the Git checkpoint. Academic review, approval and rejection, allocation, actual capacity enforcement, previous-period membership release, persistent drafts, and continuing Thesis A/B/C progression remain deferred. Course code, course type and nullable phone numbers remain provisional. Institutional Data Setup and Configuration is a future finalization task. See the [requirements](docs/REQUIREMENTS.md).
+
+## Revised proposals (Project Owner verification)
+
+Approved students can use **Proposals** to inspect readiness and view attempts in which they participated. The leader of a current managed team can submit during the proposal window if all participants meet the global academic policy. Proposed academic values are provisional. CSE 400 and Thesis are displayed on the form, and an absent phone number does not block submission. Names and roles are shown to authorized participants. Student IDs and contacts are visible only to the corresponding student.
+
+Submission locks the roster, cancels pending team invitations and records an immutable snapshot. Preference selection requires an active affiliated faculty member whose revised limit is blank or positive, plus an active cell with a current Head. A preference reserves no place. A leader can withdraw a submitted proposal even after the window closes. Participation is released, while the proposal and cancelled invitations remain in history. A new attempt requires a fresh roster and valid selections. Previous-period teams remain read-only and their memberships may still prevent creating a new team. Legacy **My applications** continues independently under its existing screening and capacity rules.
+
+Run the following from the repository root in a new Windows PowerShell terminal. This creates a disposable ten-migration database and launches the app with that database. Use another free port if 3002 is in use.
+
+```powershell
+$proposalDemoDb = "prisma/i-owner-$([guid]::NewGuid()).db"
+if (Test-Path -LiteralPath $proposalDemoDb) { throw "Demo database already exists." }
+$env:DATABASE_URL = "file:./$proposalDemoDb"
+node -e "const DB=require('better-sqlite3'); const p=process.env.DATABASE_URL.slice(5); if(!/^\.\/prisma\/i-owner-[a-f0-9-]{36}\.db$/.test(p)) throw Error('Unexpected demo target'); new DB(p).close();"
+if ($LASTEXITCODE) { throw "Isolated database initialization failed." }
+.\node_modules\.bin\prisma.cmd migrate deploy
+if ($LASTEXITCODE) { throw "Migration failed." }
+.\node_modules\.bin\prisma.cmd migrate status
+if ($LASTEXITCODE) { throw "Unexpected migration status." }
+.\node_modules\.bin\prisma.cmd migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+if ($LASTEXITCODE) { throw "Schema alignment failed." }
+npm.cmd run db:generate
+if ($LASTEXITCODE) { throw "Prisma Client generation failed." }
+$proposalDemoPassword = Read-Host "Enter a disposable student and faculty password of at least 12 characters" -AsSecureString
+try {
+    $env:SEED_USER_PASSWORD = [pscredential]::new("demo", $proposalDemoPassword).GetNetworkCredential().Password
+    npm.cmd run db:seed
+    if ($LASTEXITCODE) { throw "Demo seed failed." }
+    node prisma/setup-proposal-demo.mjs
+    if ($LASTEXITCODE) { throw "Proposal fixture setup failed." }
+} finally {
+    Remove-Item Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable proposalDemoPassword -ErrorAction SilentlyContinue
+}
+Write-Output "Isolated database: $proposalDemoDb"
+npm.cmd run db:create-admin
+if ($LASTEXITCODE) { throw "Administrator setup failed." }
+npm.cmd run dev -- --hostname 127.0.0.1 --port 3002
+```
+
+At the masked Administrator prompt, choose `proposal-admin@gub-thesis.test` and a separate disposable password. At `http://127.0.0.1:3002/login`, the other accounts use the shared disposable password entered during setup.
+
+| Student accounts | Starting state |
+| --- | --- |
+| `proposal1@gub-thesis.test` (`PROPOSAL-1`) | Eligible solo leader, no phone, pending invitation to Student 8 |
+| `proposal2@gub-thesis.test`, `proposal3@gub-thesis.test` (`PROPOSAL-2`, `PROPOSAL-3`) | Eligible pair, Student 2 leads |
+| `proposal4@gub-thesis.test` through `proposal6@gub-thesis.test` (`PROPOSAL-4`–`PROPOSAL-6`) | Eligible trio, Student 4 leads |
+| `proposal7@gub-thesis.test` (`PROPOSAL-7`) | Ineligible solo leader |
+| `proposal8@gub-thesis.test` (`PROPOSAL-8`) | Eligible, ungrouped, unrelated to submitted rosters |
+| `proposal9@gub-thesis.test` (`PROPOSAL-9`) | Eligible leader of an archived-period team |
+| `arif.hasan@gub-thesis.test` (`TEST-2201`) | Legacy team leader, with an existing pending legacy application |
+
+**Demo Applied Computing** has Dr. Farhana Islam (`farhana.islam@gub-thesis.test`, `TEST-F101`) as Head with no configured numerical limit. Dr. Kamal Uddin (`kamal.uddin@gub-thesis.test`, `TEST-F102`) is an affiliate with a limit of zero. **Demo Methods** has an affiliate and no Head. **Demo Systems** has Farhana as Head. **Demo Inactive Cell** is inactive. The current proposal window opens two hours before setup and closes 24 hours after setup. There is also a closed archived period.
+
+1. As Student 2, open `/student/proposals/new`, choose Demo Applied Computing and Farhana, and submit a proposal. As Student 3 in a separate browser profile, verify that the proposal is visible and that only their own contact details appear. Open that same proposal URL as Student 8 and verify access is denied.
+2. During the active proposal, verify Student 2 cannot invite or transfer leadership and Student 3 cannot leave the team at `/student/team`. As Student 1, submit a separate solo proposal and verify that Student 8’s invitation is cancelled.
+3. As Student 2, withdraw with confirmation, use **Reuse text for a new attempt**, select the cell and supervisor again and submit. Verify both attempts remain in history with their own statuses and contents.
+4. Verify Student 7 is blocked by eligibility and Student 9 by period association. Check that Demo Methods and Kamal are unavailable for selection. To check the closing boundary or withdrawal after closing, use `/admin/academic-periods` to set the current closing date in the past and confirm the schedule change.
+5. As Arif, verify the pending legacy application remains in `/student/applications`. Verify **Faculty directory** and **Research cells** remain available.
+
+Stop the server with Ctrl+C. Run `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue` and `Remove-Variable proposalDemoDb -ErrorAction SilentlyContinue`, or close the isolated terminal. Retain the database for follow-up.
+
+After seeding a fresh isolated database, run `node prisma/verify-proposals.mjs <isolated-baseline>` for backend checks. After a production build, run `node prisma/verify-proposal-http.mjs <isolated-baseline>` for HTTP checks and add `--browser` for the Chrome workflow. Each verifier makes its own disposable copy.
 
 ## License
 

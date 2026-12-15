@@ -44,6 +44,7 @@ async function Content({ params }: PageProps<"/student/research-cells/[id]">) {
               ...(faculty.selectionMethod === "MINIMUM_CGPA" ? [["Legacy minimum CGPA", faculty.minCgpa.toFixed(2)] as [string, string]] : []),
               ["Revised team limit (configured)", limitLabel(faculty.revisedTeamLimit)],
             ]} />
+            {faculty.revisedTeamLimit === 0 && <p className="mt-3 text-sm text-muted">Unavailable for new preferred-supervisor selections.</p>}
           </Card>
         )) : <EmptyState title="No active affiliated faculty">Faculty will appear here when active accounts are affiliated.</EmptyState>}
       </div>

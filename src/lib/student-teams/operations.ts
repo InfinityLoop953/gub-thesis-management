@@ -8,6 +8,7 @@ import { getActivityWindowState, getReorganizationDeadlineState } from "@/lib/ac
 import { evaluateAcademicEligibility, type EligibilityPolicy } from "@/lib/eligibility";
 import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
+import { ACTIVE_PROPOSAL_STATUSES } from "@/lib/proposals/participation";
 
 export const TEAM_CAPACITY = 3;
 type Tx = Prisma.TransactionClient;
@@ -48,10 +49,11 @@ async function readTeam(tx: Tx, groupId: string, participantId?: string) {
       allocatedAt: true, allocatedTopic: true,
       members: { where: { status: "ACTIVE" }, select: { id: true, studentId: true, role: true, student: { select: studentSelect } } },
       applications: { select: { id: true }, take: 1 },
+      proposals: { where: { status: { in: [...ACTIVE_PROPOSAL_STATUSES] } }, select: { id: true }, take: 1 },
     },
   });
   requireCondition(team?.academicPeriodId && team.status !== "DISBANDED", "UNAVAILABLE");
-  requireCondition(team.applications.length === 0 && team.allocationStatus === "NOT_ALLOCATED" &&
+  requireCondition(team.applications.length === 0 && team.proposals.length === 0 && team.allocationStatus === "NOT_ALLOCATED" &&
     team.allocatedFacultyId === null && team.allocatedAt === null && team.allocatedTopic === null, "LOCKED");
   requireCondition(team.members.length >= 1 && team.members.length <= TEAM_CAPACITY &&
     team.members.filter(member => member.role === "LEADER").length === 1, "UNAVAILABLE");

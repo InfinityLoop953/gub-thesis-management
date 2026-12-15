@@ -46,6 +46,14 @@ enum ApplicationStatus {
   WITHDRAWN
 }
 
+enum ThesisProposalStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
 // How a supervisor selects groups. minCgpa applies only to MINIMUM_CGPA.
 enum SelectionMethod {
   MINIMUM_CGPA
@@ -84,6 +92,7 @@ model AcademicPeriod {
   createdAt                    DateTime             @default(now())
   updatedAt                    DateTime             @updatedAt
   teams                        ThesisGroup[]
+  proposals                    ThesisProposal[]
 
   @@unique([academicYear, semester])
   @@unique([status], map: "AcademicPeriod_one_current", where: raw("\"status\" = 'CURRENT'"))
@@ -144,6 +153,9 @@ model Student {
   sentTeamInvitations     TeamInvitation[] @relation("TeamInviter")
   receivedTeamInvitations TeamInvitation[] @relation("TeamRecipient")
   submittedApplications Application[] @relation("ApplicationSubmitter")
+  submittedProposals ThesisProposal[] @relation("ProposalSubmitter")
+  withdrawnProposals ThesisProposal[] @relation("ProposalWithdrawer")
+  proposalParticipation ThesisProposalParticipant[]
 }
 
 model Faculty {
@@ -164,6 +176,7 @@ model Faculty {
   applications    Application[]
   allocatedGroups ThesisGroup[] @relation("FinalSupervisor")
   researchCells   ResearchCellFaculty[]
+  preferredProposals ThesisProposal[]
 }
 
 model ResearchCell {
@@ -175,6 +188,7 @@ model ResearchCell {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   faculty     ResearchCellFaculty[]
+  proposals   ThesisProposal[]
 }
 
 model ResearchCellFaculty {
@@ -209,6 +223,7 @@ model ThesisGroup {
   applications     Application[]
   invitations      TeamInvitation[]
   academicPeriod   AcademicPeriod? @relation(fields: [academicPeriodId], references: [id], onDelete: Restrict)
+  proposals        ThesisProposal[]
 
   @@index([academicPeriodId])
   @@index([allocatedFacultyId])
@@ -225,6 +240,7 @@ model GroupMember {
 
   group   ThesisGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
   student Student     @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  proposalParticipation ThesisProposalParticipant[]
 
   @@index([studentId, groupId])
   // A student can have only one ACTIVE membership.
@@ -279,4 +295,60 @@ model Application {
   @@index([groupId, status])
   @@index([facultyId, status])
   @@index([submittedById])
+}
+
+model ThesisProposal {
+  id                  String               @id @default(cuid())
+  teamId              String
+  academicPeriodId    String
+  submittedById       String
+  researchCellId      String
+  preferredFacultyId  String
+  title               String
+  problemStatement    String
+  motivation          String
+  submittedAt         DateTime             @default(now())
+  status              ThesisProposalStatus @default(SUBMITTED)
+  withdrawnById       String?
+  withdrawnAt         DateTime?
+  teamName            String
+  semester            AcademicSemester
+  academicYear        Int
+  courseCode          String
+  courseType          String
+  researchCellName    String
+  researchCellCode    String
+  preferredFacultyName String
+
+  team             ThesisGroup                  @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  academicPeriod   AcademicPeriod               @relation(fields: [academicPeriodId], references: [id], onDelete: Restrict)
+  submittedBy      Student                      @relation("ProposalSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  researchCell     ResearchCell                 @relation(fields: [researchCellId], references: [id], onDelete: Restrict)
+  preferredFaculty Faculty                      @relation(fields: [preferredFacultyId], references: [id], onDelete: Restrict)
+  withdrawnBy      Student?                     @relation("ProposalWithdrawer", fields: [withdrawnById], references: [id], onDelete: Restrict)
+  participants     ThesisProposalParticipant[]
+
+  @@unique([teamId], map: "ThesisProposal_one_active_per_team", where: raw("\"status\" IN ('SUBMITTED', 'UNDER_REVIEW', 'APPROVED')"))
+  @@index([teamId, submittedAt])
+  @@index([academicPeriodId, researchCellId, status])
+}
+
+model ThesisProposalParticipant {
+  proposalId   String
+  studentId    String
+  membershipId String
+  role         GroupMemberRole
+  name         String
+  studentCode  String
+  email        String
+  phone        String?
+  releasedAt   DateTime?
+
+  proposal   ThesisProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  student    Student        @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  membership GroupMember    @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+
+  @@id([proposalId, studentId])
+  @@unique([studentId], map: "ThesisProposalParticipant_one_unreleased", where: raw("\"releasedAt\" IS NULL"))
+  @@index([studentId])
 }

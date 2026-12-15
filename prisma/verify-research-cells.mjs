@@ -55,7 +55,7 @@ async function verify(baseline) {
   mkdirSync("out", { recursive: true });
   const source = new Database(baseline, { readonly: true, fileMustExist: true });
   try {
-    assert.equal(source.prepare("SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL").pluck().get(), 9);
+    assert.equal(source.prepare("SELECT count(*) FROM _prisma_migrations WHERE migration_name='20261214120000_research_cells' AND finished_at IS NOT NULL AND rolled_back_at IS NULL").pluck().get(), 1);
     assert.equal(source.prepare("SELECT count(*) FROM Faculty").pluck().get(), 2);
     assert.equal(source.prepare("SELECT count(*) FROM ResearchCell").pluck().get(), 0);
     await source.backup(target);

@@ -31,7 +31,7 @@ try {
     const cells = db.prepare("SELECT count(*) FROM ResearchCell").pluck().get();
     const farhana = db.prepare("SELECT id FROM Faculty WHERE employeeCode='TEST-F101'").pluck().get();
     const kamal = db.prepare("SELECT id FROM Faculty WHERE employeeCode='TEST-F102'").pluck().get();
-    if (migration !== 9 || latest !== 1 || users !== 6 || cells !== 0 || !farhana || !kamal) {
+    if (migration < 9 || latest !== 1 || users !== 6 || cells !== 0 || !farhana || !kamal) {
       throw new Error("Expected an empty research cell catalogue on a freshly migrated and seeded demo database.");
     }
     const addUser = db.prepare("INSERT INTO User(id,email,passwordHash,name,role,updatedAt) VALUES(?,?,?,?,'FACULTY',?)");
