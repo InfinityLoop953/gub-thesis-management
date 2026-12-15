@@ -30,9 +30,20 @@ async function Content({ params }: PageProps<"/student/proposals/[id]">) {
             ["Research cell at submission", `${proposal.researchCellName} (${proposal.researchCellCode})`],
             ["Preferred supervisor at submission", proposal.preferredFacultyName],
           ]} />
-          {proposal.status === "SUBMITTED" && !proposal.reviewAvailable && <p role="status" className="mt-4 text-sm text-muted">The stored research cell currently has no available review authority.</p>}
+          {["SUBMITTED", "UNDER_REVIEW"].includes(proposal.status) && !proposal.reviewAvailable &&
+            <p role="status" className="mt-4 text-sm text-muted">The stored research cell currently has no available review authority.</p>}
           {proposal.withdrawnAt && <p className="mt-4 text-sm text-muted">Withdrawn {formatDhakaDateTime(proposal.withdrawnAt)}</p>}
+          {proposal.reviewStartedAt && <p className="mt-4 text-sm text-muted">Review started {formatDhakaDateTime(proposal.reviewStartedAt)}</p>}
+          {proposal.decidedAt && <p className="mt-4 text-sm text-muted">Decision recorded {formatDhakaDateTime(proposal.decidedAt)}</p>}
         </Card>
+        {proposal.decidedAt && <Card title="Academic decision">
+          {proposal.continuingThesis && <Facts items={[
+            ["Confirmed supervisor", proposal.continuingThesis.supervisorName],
+            ["Allocated", formatDhakaDateTime(proposal.continuingThesis.allocatedAt)],
+          ]} />}
+          {proposal.decisionFeedback && <p className="mt-3 whitespace-pre-wrap break-words">{proposal.decisionFeedback}</p>}
+          {proposal.alternativeReason && <p className="mt-3 whitespace-pre-wrap break-words">Alternative allocation: {proposal.alternativeReason}</p>}
+        </Card>}
         <Card title="Submitted content">
           <h3 className="font-medium">Problem statement</h3><p className="mt-1 whitespace-pre-wrap break-words">{proposal.problemStatement}</p>
           <h3 className="mt-4 font-medium">Motivation</h3><p className="mt-1 whitespace-pre-wrap break-words">{proposal.motivation}</p>

@@ -28,10 +28,12 @@ export async function hasExistingThesisConflict(tx: Tx, studentIds: string[]) {
         { applications: { some: { status: { in: [...ACTIVE_APPLICATION_STATUSES] } } } },
         { allocationStatus: "ALLOCATED" }, { allocatedFacultyId: { not: null } },
         { allocatedAt: { not: null } }, { allocatedTopic: { not: null } },
+        { continuingThesis: { endedAt: null } },
       ],
     },
     select: {
       allocationStatus: true, allocatedAt: true, allocatedFacultyId: true, allocatedTopic: true,
+      continuingThesis: { select: { allocatedAt: true, endedAt: true } },
       members: { where: { studentId: { in: studentIds } }, select: { status: true, joinedAt: true, leftAt: true } },
       applications: {
         where: { status: { in: [...ACTIVE_APPLICATION_STATUSES] } }, select: { submittedAt: true },
@@ -44,6 +46,7 @@ export async function hasExistingThesisConflict(tx: Tx, studentIds: string[]) {
     const events = group.applications.map(application => application.submittedAt);
     if (allocated && !group.allocatedAt) return true;
     if (group.allocatedAt) events.push(group.allocatedAt);
+    if (group.continuingThesis && !group.continuingThesis.endedAt) events.push(group.continuingThesis.allocatedAt);
     return group.members.some(membership => {
       // A current or malformed interval cannot reliably exclude participation.
       if (membership.status === "ACTIVE" || !membership.leftAt || membership.leftAt <= membership.joinedAt) return true;

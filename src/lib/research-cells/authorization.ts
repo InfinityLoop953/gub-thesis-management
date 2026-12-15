@@ -5,6 +5,10 @@ import { requireRole } from "@/lib/auth/dal";
 import { prisma } from "@/lib/prisma";
 import { OrganizationError } from "./validation";
 
+export function cellHeadMembership(userId: string) {
+  return { isHead: true, faculty: { userId, user: { role: "FACULTY", isActive: true } } } satisfies Prisma.ResearchCellFacultyWhereInput;
+}
+
 // Future decision transactions must pass the cell ID read from the stored proposal.
 export async function assertCellHead(
   db: Pick<Prisma.TransactionClient, "researchCellFaculty">,
@@ -13,8 +17,7 @@ export async function assertCellHead(
 ) {
   const appointment = await db.researchCellFaculty.findFirst({
     where: {
-      researchCellId, isHead: true, researchCell: { isActive: true },
-      faculty: { userId, user: { role: "FACULTY", isActive: true } },
+      researchCellId, researchCell: { isActive: true }, ...cellHeadMembership(userId),
     },
     select: { facultyId: true },
   });

@@ -158,8 +158,8 @@ export function createProposalOperations(db: PrismaClient, clock: () => Date = (
         }
         const now = clock();
         const result = await tx.thesisProposal.updateMany({
-          where: { id: proposalId, teamId: team.id, status: "SUBMITTED", participants: { some: { studentId: actor.id, releasedAt: null } } },
-          data: { status: "WITHDRAWN", withdrawnById: actor.id, withdrawnAt: now },
+          where: { id: proposalId, teamId: team.id, status: { in: ["SUBMITTED", "UNDER_REVIEW"] }, participants: { some: { studentId: actor.id, releasedAt: null } } },
+          data: { status: "WITHDRAWN", withdrawnById: actor.id, withdrawnAt: now, reviewRevision: { increment: 1 } },
         });
         if (!result.count) throw new ProposalError("WITHDRAW");
         await tx.thesisProposalParticipant.updateMany({

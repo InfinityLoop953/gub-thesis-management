@@ -29,6 +29,7 @@ async function Content() {
         </Card>
         {active && <Card title="Active proposal" badge={<ProposalStatus status={active.status} />}>
           <PortalLink href={`/student/proposals/${active.id}`}>{active.title}</PortalLink>
+          {active.continuingThesis && <p className="mt-2 text-sm text-muted">Confirmed supervisor: {active.continuingThesis.supervisorName}</p>}
         </Card>}
         <Card title="Proposal history">
           {attempts.length ? <ul className="divide-y divide-border">

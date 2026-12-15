@@ -25,7 +25,7 @@ try {
     const count = tab => db.prepare(`SELECT count(*) FROM "${tab}"`).pluck().get();
     const migration = db.prepare("SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL").pluck().get();
     const latest = db.prepare("SELECT count(*) FROM _prisma_migrations WHERE migration_name='20261214130000_thesis_proposals' AND finished_at IS NOT NULL AND rolled_back_at IS NULL").pluck().get();
-    if (migration !== 10 || latest !== 1 || count("User") !== 6 || count("ResearchCell") || count("AcademicPeriod") ||
+    if (migration < 10 || latest !== 1 || count("User") !== 6 || count("ResearchCell") || count("AcademicPeriod") ||
         count("ThesisProposal") || count("Application")) throw new Error("Expected a freshly migrated and seeded proposal demo database.");
 
     const [facultyA, facultyB] = db.prepare("SELECT id FROM Faculty ORDER BY employeeCode").pluck().all();

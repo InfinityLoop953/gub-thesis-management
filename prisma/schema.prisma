@@ -177,6 +177,9 @@ model Faculty {
   allocatedGroups ThesisGroup[] @relation("FinalSupervisor")
   researchCells   ResearchCellFaculty[]
   preferredProposals ThesisProposal[]
+  startedReviews ThesisProposal[] @relation("ProposalReviewer")
+  academicDecisions ThesisProposal[] @relation("ProposalDecider")
+  continuingSupervision ContinuingThesis[]
 }
 
 model ResearchCell {
@@ -224,6 +227,7 @@ model ThesisGroup {
   invitations      TeamInvitation[]
   academicPeriod   AcademicPeriod? @relation(fields: [academicPeriodId], references: [id], onDelete: Restrict)
   proposals        ThesisProposal[]
+  continuingThesis ContinuingThesis?
 
   @@index([academicPeriodId])
   @@index([allocatedFacultyId])
@@ -319,6 +323,18 @@ model ThesisProposal {
   researchCellName    String
   researchCellCode    String
   preferredFacultyName String
+  reviewRevision        Int       @default(0)
+  reviewStartedById     String?
+  reviewStartedByName   String?
+  reviewStartedAt       DateTime?
+  decidedById           String?
+  decidedByName         String?
+  decidedAt             DateTime?
+  decisionFeedback      String?
+  consultationConfirmed Boolean   @default(false)
+  alternativeReason     String?
+  alternativeAgreed     Boolean   @default(false)
+  selfConsultationConfirmed Boolean @default(false)
 
   team             ThesisGroup                  @relation(fields: [teamId], references: [id], onDelete: Restrict)
   academicPeriod   AcademicPeriod               @relation(fields: [academicPeriodId], references: [id], onDelete: Restrict)
@@ -327,10 +343,31 @@ model ThesisProposal {
   preferredFaculty Faculty                      @relation(fields: [preferredFacultyId], references: [id], onDelete: Restrict)
   withdrawnBy      Student?                     @relation("ProposalWithdrawer", fields: [withdrawnById], references: [id], onDelete: Restrict)
   participants     ThesisProposalParticipant[]
+  reviewStartedBy  Faculty? @relation("ProposalReviewer", fields: [reviewStartedById], references: [id], onDelete: Restrict)
+  decidedBy        Faculty? @relation("ProposalDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  continuingThesis ContinuingThesis?
 
   @@unique([teamId], map: "ThesisProposal_one_active_per_team", where: raw("\"status\" IN ('SUBMITTED', 'UNDER_REVIEW', 'APPROVED')"))
   @@index([teamId, submittedAt])
   @@index([academicPeriodId, researchCellId, status])
+  @@index([researchCellId, status, submittedAt])
+}
+
+model ContinuingThesis {
+  id             String   @id @default(cuid())
+  proposalId     String   @unique
+  teamId         String   @unique
+  supervisorId   String
+  supervisorName String
+  title          String
+  allocatedAt    DateTime
+  endedAt        DateTime?
+
+  proposal   ThesisProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
+  team       ThesisGroup    @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  supervisor Faculty        @relation(fields: [supervisorId], references: [id], onDelete: Restrict)
+
+  @@index([supervisorId, endedAt])
 }
 
 model ThesisProposalParticipant {
