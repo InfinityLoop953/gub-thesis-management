@@ -43,9 +43,15 @@ Revised Thesis Proposal Submission is deployed to the working database. The Proj
 - A leader may withdraw a submitted proposal with confirmation even after closing or period archival. Withdrawal releases participation atomically and preserves the historical attempt. A new attempt requires current eligibility and a fresh roster and selection. Previous-period rosters remain read-only. Proposal withdrawals are separate from continuing thesis withdrawals.
 - CSE 400, Thesis course type and nullable phone are provisional. Institutional Data Setup and Configuration is a future finalization task, including official cells, real credentials, course and stage definitions, and screening policy. Persistent proposal drafts and previous-period membership release remain deferred.
 
-## Planned revised workflow
+## Research Cell Head Review and Supervisor Allocation
 
-Research Cell Head Review and Supervisor Allocation is the next milestone after checkpoint review. Academic review, approval and rejection, allocation, actual supervision capacity enforcement, supervisor-approved roster changes, and continuing Thesis A/B/C progression remain deferred.
+The review and allocation workflow is deployed to the working database. A current Head starts review explicitly and records a confirmed decision. Only the current Head of the stored active cell can review its proposals. Approval and rejection require an offline consultation declaration. Rejection also requires student-visible feedback. The current leader can withdraw a submitted or under-review proposal, with historical participation retained and active claims released.
+
+- Approval checks the current roster, participants, policy, active supervisor affiliation and confirmed workload. It keeps the original preference and creates one continuing thesis record per managed team. An alternative supervisor requires a student-visible explanation and an offline agreement declaration. Preferred Head self-allocation requires consultation with another relevant faculty member. These are provisional software rules.
+- Continuing workload counts distinct teams with unended revised allocations and known still-active legacy final allocations across periods. Pending preferences reserve no capacity. Legacy application capacity stays separate. Archived proposals retain their original period without retroactive enrollment.
+- Supervisor reassignment, continuing withdrawal, completion, supervisor-approved roster changes and continuing Thesis A/B/C progression remain deferred.
+
+## Planned revised workflow
 
 - **Roles.** Student, Faculty or Supervisor, and Administrator. Research Cell Head authority is an additional assignment for an active faculty account, scoped to a specific active cell.
 - **Teams.** Students choose their own teammates. Solo and cross-batch participation are allowed, subject to eligibility. Students may reorganize within a designated period, with membership history retained. Supervisor-approved changes are planned for a later phase.

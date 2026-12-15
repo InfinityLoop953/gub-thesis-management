@@ -50,10 +50,11 @@ async function readTeam(tx: Tx, groupId: string, participantId?: string) {
       members: { where: { status: "ACTIVE" }, select: { id: true, studentId: true, role: true, student: { select: studentSelect } } },
       applications: { select: { id: true }, take: 1 },
       proposals: { where: { status: { in: [...ACTIVE_PROPOSAL_STATUSES] } }, select: { id: true }, take: 1 },
+      continuingThesis: { select: { id: true } },
     },
   });
   requireCondition(team?.academicPeriodId && team.status !== "DISBANDED", "UNAVAILABLE");
-  requireCondition(team.applications.length === 0 && team.proposals.length === 0 && team.allocationStatus === "NOT_ALLOCATED" &&
+  requireCondition(team.applications.length === 0 && team.proposals.length === 0 && !team.continuingThesis && team.allocationStatus === "NOT_ALLOCATED" &&
     team.allocatedFacultyId === null && team.allocatedAt === null && team.allocatedTopic === null, "LOCKED");
   requireCondition(team.members.length >= 1 && team.members.length <= TEAM_CAPACITY &&
     team.members.filter(member => member.role === "LEADER").length === 1, "UNAVAILABLE");

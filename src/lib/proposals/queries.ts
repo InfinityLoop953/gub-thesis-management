@@ -12,7 +12,8 @@ const activeFaculty = { role: "FACULTY", isActive: true } as const;
 export function listProposals(userId: string) {
   return prisma.thesisProposal.findMany({
     where: { participants: { some: { student: { userId } } } },
-    select: selection, orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+    select: { ...selection, continuingThesis: { select: { supervisorName: true } } },
+    orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
   });
 }
 
@@ -22,6 +23,8 @@ export async function getProposal(userId: string, id: string) {
     select: {
       ...selection, courseCode: true, courseType: true, problemStatement: true, motivation: true,
       researchCellCode: true, withdrawnAt: true,
+      reviewStartedAt: true, decidedAt: true, decisionFeedback: true, alternativeReason: true,
+      continuingThesis: { select: { supervisorName: true, allocatedAt: true } },
       participants: { orderBy: [{ role: "asc" }, { name: "asc" }], select: { name: true, role: true } },
       researchCell: {
         select: { isActive: true, faculty: {
@@ -42,7 +45,8 @@ export async function getProposal(userId: string, id: string) {
   const { researchCell, team, ...snapshot } = proposal;
   return {
     ...snapshot, own, reviewAvailable: researchCell.isActive && researchCell.faculty.length > 0,
-    canWithdraw: proposal.status === "SUBMITTED" && team.status !== "DISBANDED" && team.members.length > 0,
+    canWithdraw: (proposal.status === "SUBMITTED" || proposal.status === "UNDER_REVIEW") &&
+      team.status !== "DISBANDED" && team.members.length > 0,
   };
 }
 

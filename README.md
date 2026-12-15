@@ -32,7 +32,7 @@ Thesis supervisor selection involves several checks that are easy to get wrong w
 | Faculty directory with search, profiles and requirement checks | Implemented |
 | Supervisor application submission and My Applications page | Implemented |
 | Faculty profile and research cells | Implemented, accepted by the Project Owner, and deployed to the working database. |
-| Application review and decisions | Planned under the revised workflow |
+| Research Cell Head review and revised allocation | Implemented and deployed to the working database after the coordinator accepted the combined manual and automated evidence. |
 | Legacy application withdrawal | Planned |
 | Student-managed teams and invitations | Implemented, accepted after Project Owner testing and automated verification, and deployed to the working database. |
 | Revised thesis proposal submission, history, and withdrawal | Implemented, accepted after Project Owner testing and automated verification, and deployed to the working database. |
@@ -464,7 +464,7 @@ These values are prototype assumptions, not confirmed university policy. Most ar
 
 ## Roadmap
 
-Revised Thesis Proposal Submission is deployed to the working database. The Project Owner tested most I5 scenarios and reported readiness to proceed with no blockers. The coordinator accepted the combined manual and automated evidence. Research Cell Head Review and Supervisor Allocation is the next milestone after the Git checkpoint. Academic review, approval and rejection, allocation, actual capacity enforcement, previous-period membership release, persistent drafts, and continuing Thesis A/B/C progression remain deferred. Course code, course type and nullable phone numbers remain provisional. Institutional Data Setup and Configuration is a future finalization task. See the [requirements](docs/REQUIREMENTS.md).
+Revised Thesis Proposal Submission and Research Cell Head Review and Supervisor Allocation are deployed to the working database. The coordinator accepted both milestones using combined Project Owner manual and automated evidence. Continuing supervision management, supervisor reassignment, previous-period membership release, persistent drafts and Thesis A/B/C progression remain deferred. Institutional Data Setup and Configuration remains a future finalization task. See the [requirements](docs/REQUIREMENTS.md).
 
 ## Revised proposals (Project Owner verification)
 
@@ -528,6 +528,65 @@ At the masked Administrator prompt, choose `proposal-admin@gub-thesis.test` and 
 Stop the server with Ctrl+C. Run `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue` and `Remove-Variable proposalDemoDb -ErrorAction SilentlyContinue`, or close the isolated terminal. Retain the database for follow-up.
 
 After seeding a fresh isolated database, run `node prisma/verify-proposals.mjs <isolated-baseline>` for backend checks. After a production build, run `node prisma/verify-proposal-http.mjs <isolated-baseline>` for HTTP checks and add `--browser` for the Chrome workflow. Each verifier makes its own disposable copy.
+
+## Research Cell review (Project Owner verification)
+
+Only a current Head of an active cell can read its review queue or record a decision. Starting review is explicit. Approval and rejection require confirmation and a declaration of offline academic consultation. Rejection requires student-visible feedback. An alternative supervisor requires a student-visible explanation and a declaration that the supervisor and all participants agreed offline. A Head can confirm themselves only if originally preferred and after declaring consultation with another relevant faculty member. These declarations record the decision-maker’s account and the rules are provisional. No academic override is available to Administrators.
+
+Approval checks the active roster, approved accounts, current global eligibility, disclosure requirements, active affiliation and confirmed workload in one transaction. It creates one authoritative continuing thesis record per managed team. Workload includes unended continuing records and known legacy final allocations across periods, counted once per team. The legacy application capacity calculation remains separate. Pending preferences reserve no allocation. A zero revised limit blocks new allocations, and lowering the limit preserves existing ones.
+
+Confirmed rejection or student-led withdrawal during pre-approval review releases participation and retains proposal history. Reapplication creates a new attempt. Approval preserves roster protection. Archived proposals remain in their original period without retroactive enrollment. One continuing record per managed team is the current design. Stage progression, completion, continuing withdrawal and reassignment are deferred.
+
+Use a fresh isolated database to rehearse the review workflow with fictional accounts. Run these PowerShell commands from the repository root and choose a disposable password for the fictional accounts.
+
+```powershell
+$reviewDemoDb = "prisma/i-owner-$([guid]::NewGuid()).db"
+if (Test-Path -LiteralPath $reviewDemoDb) { throw "Demo database already exists." }
+$env:DATABASE_URL = "file:./$reviewDemoDb"
+node -e "const DB=require('better-sqlite3'); const p=process.env.DATABASE_URL.slice(5); if(!/^\.\/prisma\/i-owner-[a-f0-9-]{36}\.db$/.test(p)) throw Error('Unexpected demo target'); new DB(p).close();"
+if ($LASTEXITCODE) { throw "Isolated database initialization failed." }
+.\node_modules\.bin\prisma.cmd migrate deploy
+if ($LASTEXITCODE) { throw "Migration failed." }
+.\node_modules\.bin\prisma.cmd migrate status
+if ($LASTEXITCODE) { throw "Unexpected migration status." }
+.\node_modules\.bin\prisma.cmd migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+if ($LASTEXITCODE) { throw "Schema alignment failed." }
+npm.cmd run db:generate
+if ($LASTEXITCODE) { throw "Prisma generation failed." }
+$reviewSecret = Read-Host "Enter a disposable student and faculty password of at least 12 characters" -AsSecureString
+try {
+    $env:SEED_USER_PASSWORD = [pscredential]::new("demo", $reviewSecret).GetNetworkCredential().Password
+    npm.cmd run db:seed
+    if ($LASTEXITCODE) { throw "Demo seed failed." }
+    node prisma/setup-proposal-demo.mjs
+    if ($LASTEXITCODE) { throw "Proposal fixtures failed." }
+    node prisma/setup-review-demo.mjs
+    if ($LASTEXITCODE) { throw "Review fixtures failed." }
+} finally {
+    Remove-Item Env:SEED_USER_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable reviewSecret -ErrorAction SilentlyContinue
+}
+Write-Output "Isolated database: $reviewDemoDb"
+npm.cmd run db:create-admin
+if ($LASTEXITCODE) { throw "Administrator setup failed." }
+npm.cmd run dev -- --hostname 127.0.0.1 --port 3002
+```
+
+Use `review-admin@gub-thesis.test` with a separate disposable password at the masked Administrator prompts. Open `http://127.0.0.1:3002/login` and use the shared disposable password for the fictional faculty and students.
+
+| Faculty login | Starting authority and workload |
+| --- | --- |
+| `farhana.islam@gub-thesis.test` | Head of Demo Applied Computing and Demo Systems, no revised limit |
+| `rafi.qadir@gub-thesis.test` | Head of Demo Methods, ordinary affiliate of Demo Applied Computing |
+| `kamal.uddin@gub-thesis.test` | Ordinary affiliate of Demo Applied Computing with one configured place |
+| `sara.noor@gub-thesis.test` | Ordinary affiliate of Demo Applied Computing, eligible alternative and potential replacement Head |
+
+1. As Farhana, open `/faculty/review` and the Demo Applied Computing queue. Use **Demo review proposal 2** for preferred allocation to Kamal. Open the proposal and verify it remains Submitted, choose **Start review**, then confirm approval and offline consultation. As Kamal, open `/faculty/supervision` to see the team without access to the review detail. As the ordinary participant `proposal3@gub-thesis.test`, check the decision and confirmed supervisor under `/student/proposals`.
+2. Open **Demo review proposal 4**. Confirm Kamal has no remaining place. Select Sara, enter the alternative reason, and declare the offline agreement and consultation. Use **Demo review proposal 1** to try preferred Head self-allocation as Farhana with the additional consultation confirmation.
+3. Start review on **Demo review proposal 12**. Cancel a confirmation, then record a rejection with feedback. As `proposal12@gub-thesis.test`, view the feedback and use **Reuse text for a new attempt**. Start review on **Demo review proposal 13** and withdraw as `proposal13@gub-thesis.test`. Confirm that the review initiation and proposal remain in history.
+4. As Rafi, verify Demo Methods is available and opening a copied Applied Computing proposal URL is denied. Start **Demo review proposal 14** as Farhana. In `/admin/research-cells`, replace Farhana with Sara as Head of Applied Computing. Refresh Farhana’s existing review tab to confirm access is revoked. As Sara, continue the review and check that Farhana remains the original initiator.
+
+Stop the server with Ctrl+C and run `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue`, or close the isolated terminal. Retain the database for follow-up. For repeatable verification on a separate freshly seeded eleven-migration database, run `node prisma/verify-review.mjs <isolated-baseline>`. After a production build use `node prisma/verify-review-http.mjs <isolated-baseline>` and add `--browser` to run the Chrome workflow. Each verifier creates its own disposable copy.
 
 ## License
 
