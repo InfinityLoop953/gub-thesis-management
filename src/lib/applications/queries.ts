@@ -2,6 +2,7 @@ import "server-only";
 
 import type { ApplicationStatus, SelectionMethod } from "@/generated/prisma/enums";
 import { requireRole } from "@/lib/auth/dal";
+import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
 import { evaluateForFaculty, type RequirementCheck } from "@/lib/supervisors/requirements";
 import {
@@ -45,7 +46,8 @@ export async function getApplicationFormData(
   });
   if (!record) return { state: "FACULTY_NOT_FOUND" };
 
-  const evaluation = evaluateForFaculty(applicant.context, toFacultyRules(record));
+  const policy = await readEligibilityPolicy(prisma);
+  const evaluation = evaluateForFaculty(applicant.context, toFacultyRules(record), policy);
   return {
     state: !evaluation.meetsRequirements
       ? "NOT_ELIGIBLE"

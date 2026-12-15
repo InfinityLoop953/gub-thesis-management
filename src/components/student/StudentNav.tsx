@@ -2,8 +2,12 @@ import Link from "next/link";
 
 const LINKS = [
   { key: "dashboard", href: "/student/dashboard", label: "Dashboard" },
+  { key: "team", href: "/student/team", label: "Team" },
   { key: "faculty", href: "/student/faculty", label: "Faculty directory" },
+  { key: "research-cells", href: "/student/research-cells", label: "Research cells" },
+  { key: "proposals", href: "/student/proposals", label: "Proposals" },
   { key: "applications", href: "/student/applications", label: "My applications" },
+  { key: "profile", href: "/student/profile", label: "Profile" },
 ] as const;
 
 export function StudentNav({ current }: { current: (typeof LINKS)[number]["key"] }) {

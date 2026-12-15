@@ -9,7 +9,8 @@ import {
   UserRole,
 } from "../src/generated/prisma/enums";
 import { ACADEMIC_RULES } from "../src/config/academic";
-import { isCreditEligible } from "../src/lib/eligibility";
+import { evaluateAcademicEligibility } from "../src/lib/eligibility";
+import { readEligibilityPolicy } from "../src/lib/eligibility-policy";
 
 const BCRYPT_COST = 12;
 
@@ -55,12 +56,6 @@ async function main() {
   if (!password) throw new Error("SEED_USER_PASSWORD is not set.");
 
   const groupStudents = STUDENTS.filter((s) => GROUP_MEMBER_CODES.includes(s.studentCode));
-  if (
-    groupStudents.length !== ACADEMIC_RULES.requiredGroupSize ||
-    !groupStudents.every((s) => isCreditEligible(s.completedCredits))
-  ) {
-    throw new Error("Seed group must contain exactly three eligible students.");
-  }
 
   const people = [...STUDENTS, ...FACULTY];
   const hashes = new Map(
@@ -73,7 +68,13 @@ async function main() {
   const prisma = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url }) });
   try {
     await prisma.$transaction(async (tx) => {
+      const policy = await readEligibilityPolicy(tx);
+      if (!policy || groupStudents.length !== ACADEMIC_RULES.requiredGroupSize ||
+          !groupStudents.every((student) => evaluateAcademicEligibility({ ...student, department: DEPARTMENT }, policy).status === "eligible")) {
+        throw new Error("The current eligibility policy does not allow the demo group. Use a fresh demo database.");
+      }
       await tx.application.deleteMany();
+      await tx.teamInvitation.deleteMany();
       await tx.groupMember.deleteMany();
       await tx.thesisGroup.deleteMany();
       await tx.student.deleteMany();
@@ -88,6 +89,7 @@ async function main() {
             email: s.email,
             passwordHash: hashFor(s.email),
             role: UserRole.STUDENT,
+            studentApprovedAt: new Date(),
             student: {
               create: {
                 studentCode: s.studentCode,

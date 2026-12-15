@@ -2,11 +2,9 @@
 
 import { useActionState } from "react";
 import { login, type LoginState } from "@/actions/auth";
+import { authInputClass, authSubmitClass } from "./form-styles";
 
 const initialState: LoginState = {};
-
-const inputClass =
-  "w-full rounded-md border border-border bg-white px-3 py-2.5 text-base text-foreground outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20";
 
 export function LoginForm() {
   const [state, formAction, pending] = useActionState(login, initialState);
@@ -33,7 +31,7 @@ export function LoginForm() {
           autoComplete="username"
           defaultValue={state.email}
           required
-          className={inputClass}
+          className={authInputClass}
         />
       </div>
 
@@ -47,14 +45,14 @@ export function LoginForm() {
           type="password"
           autoComplete="current-password"
           required
-          className={inputClass}
+          className={authInputClass}
         />
       </div>
 
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-md bg-brand px-4 py-2.5 font-medium text-white transition hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-70"
+        className={authSubmitClass}
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>

@@ -4,7 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import {
-  isPortalRole,
+  canAccessPortal,
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
   type PortalRole,
@@ -38,24 +38,32 @@ export async function createSession(userId: string) {
   const expiresAt = new Date(now + SESSION_TTL_MS);
 
   // Replace any session this browser held and clear this user's expired ones.
-  await prisma.$transaction([
-    prisma.session.deleteMany({
+  const created = await prisma.$transaction(async tx => {
+    // Serialize with deactivation so login cannot issue a usable session for an inactive account.
+    const user = await tx.user.findUnique({
+      where: { id: userId }, select: { role: true, isActive: true, studentApprovedAt: true },
+    });
+    if (!user || !canAccessPortal(user)) return false;
+    await tx.session.deleteMany({
       where: {
         OR: [
           { userId, expiresAt: { lte: new Date(now) } },
           ...(previousToken ? [{ tokenHash: hashToken(previousToken) }] : []),
         ],
       },
-    }),
-    prisma.session.create({
+    });
+    await tx.session.create({
       data: { tokenHash: hashToken(token), userId, expiresAt },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!created) return false;
 
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     ...COOKIE_ATTRIBUTES,
     expires: expiresAt,
   });
+  return true;
 }
 
 export async function readSessionUser(): Promise<SessionUser | null> {
@@ -70,13 +78,13 @@ export async function readSessionUser(): Promise<SessionUser | null> {
     where: { tokenHash: hashToken(token) },
     select: {
       expiresAt: true,
-      user: { select: { id: true, name: true, role: true, isActive: true } },
+      user: { select: { id: true, name: true, role: true, isActive: true, studentApprovedAt: true } },
     },
   });
 
   if (!session || session.expiresAt.getTime() <= Date.now()) return null;
   const { user } = session;
-  if (!user.isActive || !isPortalRole(user.role)) return null;
+  if (!canAccessPortal(user)) return null;
 
   return { id: user.id, name: user.name, role: user.role };
 }

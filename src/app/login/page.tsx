@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/auth/LoginForm";
@@ -35,7 +36,7 @@ export default function LoginPage() {
           </p>
         </div>
         <p className="hidden text-sm text-white/70 lg:block">
-          Student and faculty portal
+          Student, faculty and Administrator portal
         </p>
       </section>
 
@@ -46,6 +47,12 @@ export default function LoginPage() {
             Use your university account to continue.
           </p>
           <LoginForm />
+          <p className="mt-6 text-sm text-muted">
+            New student?{" "}
+            <Link href="/register" className="font-medium text-brand underline underline-offset-4">
+              Create an account
+            </Link>
+          </p>
         </div>
       </section>
     </main>

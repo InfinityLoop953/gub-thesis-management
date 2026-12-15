@@ -3,7 +3,7 @@ import type {
   ApplicationStatus,
   SelectionMethod,
 } from "../../generated/prisma/enums";
-import { getCreditProgress, isCreditEligible } from "../eligibility";
+import { evaluateAcademicEligibility, type AcademicProfile, type EligibilityPolicy } from "../eligibility";
 
 export type Availability = "AVAILABLE" | "FULL" | "UNAVAILABLE";
 export type CheckOutcome = "met" | "not_met" | "not_applicable";
@@ -15,15 +15,11 @@ export type RequirementCheck = {
   detail: string;
 };
 
-export type MemberAcademics = {
-  cgpa: number;
-  completedCredits: number;
-};
-
 export type ApplicantContext = {
-  viewer: { cgpa: number; completedCredits: number };
+  isManagedTeam: boolean;
+  viewer: AcademicProfile;
   // null means the student has no active thesis group.
-  members: MemberAcademics[] | null;
+  members: AcademicProfile[] | null;
   activeApplication: { facultyId: string; status: ApplicationStatus } | null;
 };
 
@@ -48,8 +44,8 @@ export function getAvailability(faculty: FacultyRules): Availability {
 }
 
 // CGPA is recorded to two decimals, so compare in hundredths to avoid float error.
-export function meetsMinimumCgpa(cgpa: number, minCgpa: number) {
-  return Math.round(cgpa * 100) >= Math.round(minCgpa * 100);
+export function meetsMinimumCgpa(cgpa: number | null, minCgpa: number) {
+  return cgpa !== null && Math.round(cgpa * 100) >= Math.round(minCgpa * 100);
 }
 
 export function matchesFacultySearch(
@@ -78,30 +74,36 @@ function groupSizeCheck({ members }: ApplicantContext): RequirementCheck {
   return { ...base, outcome: "met", detail: `Your group has all ${required} members.` };
 }
 
-function creditCheck({ viewer, members }: ApplicantContext): RequirementCheck {
-  const required = ACADEMIC_RULES.minEligibleCredits;
-  const base = { key: "credits", label: `${required}-credit eligibility` };
-  const { remaining } = getCreditProgress(viewer.completedCredits);
-  if (remaining > 0) {
-    return {
-      ...base,
-      outcome: "not_met",
-      detail: `You need ${remaining} more ${remaining === 1 ? "credit" : "credits"}.`,
-    };
+function academicCheck({ viewer, members }: ApplicantContext, policy: EligibilityPolicy | null): RequirementCheck {
+  const base = { key: "academic", label: "General thesis eligibility" };
+  if (!policy) {
+    return { ...base, outcome: "not_met", detail: "The thesis eligibility policy is unavailable." };
   }
-  if (members?.some((m) => !isCreditEligible(m.completedCredits))) {
-    return {
-      ...base,
-      outcome: "not_met",
-      detail: `At least one group member has not reached ${required} credits.`,
-    };
+  const ownResult = evaluateAcademicEligibility(viewer, policy);
+  if (ownResult.status === "incomplete") {
+    return { ...base, outcome: "not_met", detail: "Your academic profile is incomplete." };
+  }
+  const memberResults = members?.map((member) => evaluateAcademicEligibility(member, policy));
+  if (memberResults?.some((result) => result.status === "incomplete")) {
+    return { ...base, outcome: "not_met", detail: "At least one group member has an incomplete academic profile." };
+  }
+  if (ownResult.status === "ineligible") {
+    const remaining = ownResult.credits?.remaining ?? 0;
+    const detail = [
+      remaining > 0 ? `You need ${remaining} more ${remaining === 1 ? "credit" : "credits"}.` : null,
+      ownResult.belowCgpa ? `Your CGPA is below the general minimum of ${policy.minCgpa.toFixed(2)}.` : null,
+    ].filter(Boolean).join(" ");
+    return { ...base, outcome: "not_met", detail };
+  }
+  if (memberResults?.some((result) => result.status !== "eligible")) {
+    return { ...base, outcome: "not_met", detail: "At least one group member does not meet the general academic requirements." };
   }
   return {
     ...base,
     outcome: "met",
     detail: members
-      ? `All group members have reached ${required} credits.`
-      : `You have reached ${required} credits.`,
+      ? "All group members meet the general academic requirements."
+      : "You meet the general academic requirements.",
   };
 }
 
@@ -164,13 +166,16 @@ function cgpaCheck(
   { viewer, members }: ApplicantContext,
   faculty: FacultyRules,
 ): RequirementCheck {
-  const base = { key: "cgpa", label: "Minimum CGPA" };
+  const base = { key: "cgpa", label: "Supervisor minimum CGPA" };
   if (faculty.selectionMethod !== "MINIMUM_CGPA") {
     return {
       ...base,
       outcome: "not_applicable",
       detail: "This supervisor does not use a minimum CGPA.",
     };
+  }
+  if (viewer.cgpa === null || members?.some((member) => member.cgpa === null)) {
+    return { ...base, outcome: "not_met", detail: "A CGPA is missing from an academic profile." };
   }
   const min = faculty.minCgpa.toFixed(2);
   if (!meetsMinimumCgpa(viewer.cgpa, faculty.minCgpa)) {
@@ -195,19 +200,28 @@ function cgpaCheck(
 const allPassed = (checks: RequirementCheck[]) =>
   checks.every((check) => check.outcome !== "not_met");
 
-export function evaluateGroupReadiness(context: ApplicantContext) {
+const managedTeamRestriction: RequirementCheck = {
+  key: "managed-team",
+  label: "Student-managed team",
+  outcome: "not_met",
+  detail: "Student-managed teams will submit through the revised proposal workflow.",
+};
+
+export function evaluateGroupReadiness(context: ApplicantContext, policy: EligibilityPolicy | null) {
+  if (context.isManagedTeam) return { meetsRequirements: false, checks: [managedTeamRestriction] };
   const checks = [
     groupSizeCheck(context),
-    creditCheck(context),
+    academicCheck(context, policy),
     activeApplicationCheck(context),
   ];
   return { meetsRequirements: allPassed(checks), checks };
 }
 
-export function evaluateForFaculty(context: ApplicantContext, faculty: FacultyRules) {
+export function evaluateForFaculty(context: ApplicantContext, faculty: FacultyRules, policy: EligibilityPolicy | null) {
+  if (context.isManagedTeam) return { meetsRequirements: false, checks: [managedTeamRestriction] };
   const checks = [
     groupSizeCheck(context),
-    creditCheck(context),
+    academicCheck(context, policy),
     activeApplicationCheck(context, faculty.id),
     ...availabilityChecks(faculty),
     cgpaCheck(context, faculty),

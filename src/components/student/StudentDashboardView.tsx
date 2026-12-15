@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatAcademicPeriodName } from "@/lib/format";
 import type {
   GroupCompletion,
   StudentDashboardData,
@@ -6,9 +7,17 @@ import type {
 import { APPLICATION_STATUS, Card, EmptyState, StatusBadge, type Tone } from "./ui";
 
 const COMPLETION: Record<GroupCompletion, { label: string; tone: Tone }> = {
+  MANAGED: { label: "Student-managed team", tone: "neutral" },
   COMPLETE: { label: "Complete", tone: "good" },
   NEEDS_MEMBERS: { label: "Incomplete", tone: "warning" },
   NEEDS_REVIEW: { label: "Needs review", tone: "warning" },
+};
+
+const ELIGIBILITY_LABELS = {
+  eligible: "Eligible for thesis",
+  ineligible: "Not yet eligible",
+  incomplete: "Incomplete profile",
+  unavailable: "Eligibility unavailable",
 };
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -21,14 +30,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function AcademicCard({ data }: { data: StudentDashboardData }) {
-  const { progress } = data;
+  const { eligibility } = data;
+  const { credits: progress, cgpaMinimum, belowCgpa } = eligibility;
   return (
     <Card
       title="Academic standing"
       badge={
         <StatusBadge
-          label={progress.isEligible ? "Eligible for thesis" : "Not yet eligible"}
-          tone={progress.isEligible ? "good" : "warning"}
+          label={ELIGIBILITY_LABELS[eligibility.status]}
+          tone={eligibility.status === "eligible" ? "good" : "warning"}
         />
       }
     >
@@ -39,11 +49,11 @@ function AcademicCard({ data }: { data: StudentDashboardData }) {
           <dd className="text-sm text-muted">{data.department}</dd>
         </div>
         <Stat label="Student ID" value={data.studentCode} />
-        <Stat label="CGPA" value={data.cgpa.toFixed(2)} />
-        <Stat label="Completed credits" value={String(data.completedCredits)} />
+        <Stat label="CGPA" value={data.cgpa?.toFixed(2) ?? "Unavailable"} />
+        <Stat label="Completed credits" value={data.completedCredits?.toString() ?? "Unavailable"} />
       </dl>
 
-      <div className="mt-6">
+      {progress ? <div className="mt-6">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
           <span id="credit-progress-label" className="font-medium">
             Progress to {progress.required} credits
@@ -65,11 +75,29 @@ function AcademicCard({ data }: { data: StudentDashboardData }) {
           />
         </div>
         <p className="mt-3 text-sm text-muted">
-          {progress.isEligible
+          {progress.remaining === 0
             ? `You have met the ${progress.required}-credit thesis requirement.`
-            : `You need ${progress.remaining} more ${progress.remaining === 1 ? "credit" : "credits"} to become eligible.`}
+            : `You need ${progress.remaining} more ${progress.remaining === 1 ? "credit" : "credits"} to meet the credit requirement.`}
         </p>
-      </div>
+      </div> : null}
+      {typeof cgpaMinimum === "number" && (
+        <p className="mt-3 text-sm text-muted">
+          {belowCgpa
+            ? `Your CGPA is below the general minimum of ${cgpaMinimum.toFixed(2)}.`
+            : `You meet the general CGPA requirement of ${cgpaMinimum.toFixed(2)}.`}
+        </p>
+      )}
+      {eligibility.status === "unavailable" && (
+        <p className="mt-6 text-sm text-muted">The thesis eligibility policy is unavailable.</p>
+      )}
+      {eligibility.status === "incomplete" && (
+        <div className="mt-6 space-y-2 text-sm">
+          <p className="text-muted">A complete academic profile is required for thesis eligibility.</p>
+          <Link href="/student/profile" prefetch={false} className="font-medium text-brand underline underline-offset-4">
+            Complete your academic profile
+          </Link>
+        </div>
+      )}
     </Card>
   );
 }
@@ -80,10 +108,11 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
     return (
       <Card title="Thesis group">
         <EmptyState title="You are not in a thesis group">
-          {data.progress.isEligible
-            ? "You meet the credit requirement to be part of a thesis group."
-            : `You can join a thesis group after completing ${data.progress.required} credits.`}
+          {data.eligibility.status === "eligible"
+            ? "You meet the general academic requirements."
+            : "Check your academic standing for the current requirements."}
         </EmptyState>
+        <Link href="/student/team" prefetch={false} className="mt-3 inline-block text-sm font-medium text-brand underline">Open Team page</Link>
       </Card>
     );
   }
@@ -93,9 +122,12 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
       <div className="flex items-baseline justify-between gap-3">
         <p className="font-semibold">{group.name}</p>
         <p className="shrink-0 text-sm text-muted tabular-nums">
-          {group.memberCount} of {group.requiredSize} members
+          {group.completion === "MANAGED"
+            ? (group.memberCount === 1 ? "Solo team" : `${group.memberCount} members`)
+            : `${group.memberCount} of ${group.requiredSize} members`}
         </p>
       </div>
+      {group.period && <p className="mt-1 text-sm text-muted">{formatAcademicPeriodName(group.period)}</p>}
       <ul className="mt-4 divide-y divide-border">
         {group.members.map((member) => (
           <li key={member.key} className="flex items-center justify-between gap-3 py-2.5">
@@ -109,6 +141,7 @@ function GroupCard({ data }: { data: StudentDashboardData }) {
           </li>
         ))}
       </ul>
+      <Link href="/student/team" prefetch={false} className="mt-3 inline-block text-sm font-medium text-brand underline">Open Team page</Link>
     </Card>
   );
 }
@@ -119,7 +152,9 @@ function ApplicationCard({ data }: { data: StudentDashboardData }) {
     return (
       <Card title="Supervisor application">
         <EmptyState title="No application yet">
-          {group
+          {group?.completion === "MANAGED"
+            ? "Student-managed teams will submit through the revised proposal workflow."
+            : group
             ? "Your group has not submitted a supervisor application."
             : "Applications are submitted by complete thesis groups."}
         </EmptyState>
