@@ -535,7 +535,7 @@ Only a current Head of an active cell can read its review queue or record a deci
 
 Approval checks the active roster, approved accounts, current global eligibility, disclosure requirements, active affiliation and confirmed workload in one transaction. It creates one authoritative continuing thesis record per managed team. Workload includes unended continuing records and known legacy final allocations across periods, counted once per team. The legacy application capacity calculation remains separate. Pending preferences reserve no allocation. A zero revised limit blocks new allocations, and lowering the limit preserves existing ones.
 
-Confirmed rejection or student-led withdrawal during pre-approval review releases participation and retains proposal history. Reapplication creates a new attempt. Approval preserves roster protection. Archived proposals remain in their original period without retroactive enrollment. One continuing record per managed team is the current design. Stage progression, completion, continuing withdrawal and reassignment are deferred.
+Confirmed rejection or student-led withdrawal during pre-approval review releases the pending claims and retains proposal history. Reapplication creates a new attempt. Approval creates continuing participation and releases the pending claims in the same transaction, preserving the ordinary roster lock. Archived proposals remain in their original period without retroactive enrollment.
 
 Use a fresh isolated database to rehearse the review workflow with fictional accounts. Run these PowerShell commands from the repository root and choose a disposable password for the fictional accounts.
 
@@ -586,7 +586,78 @@ Use `review-admin@gub-thesis.test` with a separate disposable password at the ma
 3. Start review on **Demo review proposal 12**. Cancel a confirmation, then record a rejection with feedback. As `proposal12@gub-thesis.test`, view the feedback and use **Reuse text for a new attempt**. Start review on **Demo review proposal 13** and withdraw as `proposal13@gub-thesis.test`. Confirm that the review initiation and proposal remain in history.
 4. As Rafi, verify Demo Methods is available and opening a copied Applied Computing proposal URL is denied. Start **Demo review proposal 14** as Farhana. In `/admin/research-cells`, replace Farhana with Sara as Head of Applied Computing. Refresh Farhana’s existing review tab to confirm access is revoked. As Sara, continue the review and check that Farhana remains the original initiator.
 
-Stop the server with Ctrl+C and run `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue`, or close the isolated terminal. Retain the database for follow-up. For repeatable verification on a separate freshly seeded eleven-migration database, run `node prisma/verify-review.mjs <isolated-baseline>`. After a production build use `node prisma/verify-review-http.mjs <isolated-baseline>` and add `--browser` to run the Chrome workflow. Each verifier creates its own disposable copy.
+Stop the server with Ctrl+C and run `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue`, or close the isolated terminal. Retain the database for follow-up. For repeatable verification on a freshly seeded isolated database with all migrations from this checkout applied, run `node prisma/verify-review.mjs <isolated-baseline>`. After a production build use `node prisma/verify-review-http.mjs <isolated-baseline>` and add `--browser` to run the Chrome workflow. Each verifier creates its own disposable copy.
+
+## Continuing thesis participation
+
+To verify the continuing participation foundation, use a disposable database with all 14 migrations applied. The working database received the three Milestone K migrations in K7.1. The isolated Project Owner commands above replay the migrations and set up the review fixtures.
+
+- **Faculty → Confirmed supervision** lists current assignments. Open a thesis to see its current roster and leadership, research topic, original preference and initial allocation.
+- **Student → Current thesis** shows the team, current supervisor and originating period to a current continuing participant. **Proposals** retains the original decision and initial supervisor for the historical participants. Later entrants do not inherit that history.
+- The migration backfills approved allocations with consistent decisions and rosters using the recorded allocation time. It rejects ambiguous memberships, duplicate claims, legacy conflicts and unexplained endings. Legacy applications are not converted.
+
+For backfill verification, run `node prisma/verify-continuing-backfill.mjs <J-recovery> <J-populated> <K-recovery-copy> <K-fresh> <K-populated-copy>`. The first two databases must be on the J schema. Create approved solo, pair and trio cases in the populated baseline using the J review workflow on a separate disposable database. The last three must already have all 12 migrations applied. The script checks preservation and runs destructive probes only on its own disposable copies.
+
+## Research topic revisions and exceptional transfers
+
+For manual verification, use a disposable database with all 14 migrations applied.
+
+1. From **Faculty → Confirmed supervision**, open an assigned ongoing thesis. Enter the new title, description and reason, confirm the offline discussion, and save. The latest revision becomes the current topic. Earlier revisions and the original proposal remain available in their respective histories.
+2. From **Administrator → Continuing theses**, open the source team and submit a transfer case. Select the member and receiving team. If the member is the source leader, select an eligible remaining replacement. Transfers are limited by provisional policy to ongoing teams in the same original period and research cell, including archived periods. The source must retain a member and the destination may have at most three.
+3. Each required supervisor opens the case from **Confirmed supervision** and approves or rejects it. A shared supervisor decides once. Rejection requires feedback. An Administrator still has to confirm **Execute transfer**. If the case goes stale, cancel with a reason and create a new case.
+4. The student can check **Current thesis** for their receiving team, current topic and own completed transfers. Proposal history remains tied to the original submitted roster. Transfer reasons and supervisor feedback are visible in the protected case only.
+
+Execution changes both membership and continuing participation intervals atomically. It preserves the original proposals, both supervisors and both occupied supervision places. It does not count as withdrawal.
+
+Run `node prisma/verify-topics-transfers.mjs <seeded-isolated-baseline>` for backend and independent-process checks. After building, run `node prisma/verify-topics-transfers-http.mjs <seeded-isolated-baseline>` for HTTP checks and rerun with `--browser` for Chrome. Use a freshly seeded isolated baseline with all 14 migrations. Each verifier creates its own test copy. The read-only migration preservation check is available as `node prisma/verify-transfer-migration.mjs` with the recovery, rehearsal and fresh paths from the handoff.
+
+## Supervisor reassignment and individual withdrawal
+
+Use an isolated database with all 14 migrations for reassignment and withdrawal verification.
+
+1. **Reassignment.** An Administrator opens a case from **Continuing theses**. The current Head of the thesis’s active Research Cell can reject with an explanation or assign an active affiliated supervisor with sufficient faculty-wide capacity after offline consultation. The Head cannot assign themselves. Approval updates supervision immediately. The original preference, initial allocation, proposal, topic history, and roster are preserved. Existing transfer approvals become stale if the assignment changes.
+2. **Individual withdrawal.** After offline discussion, the student contacts the Administrator. The Administrator selects the exact participant, records the reason and consultation, and confirms. A departing leader needs an active, approved replacement if teammates remain. Their continuing thesis and supervision place remain active. For the final participant, the Administrator confirms an administrative ending that releases capacity and records the ending separately from academic completion.
+3. **Withdrawal intervention.** The first individual continuing withdrawal does not require clearance. The second and every later one require Administrator clearance before new thesis admission. **Withdrawal interventions** shows the history and records a reason supporting clearance of the latest qualifying withdrawal. Transfers and pre-approval withdrawals do not count. Clearance leaves ordinary admission requirements in force.
+
+Students see their current assigned supervisor and permitted personal history in **Current thesis**. The original proposal still shows the original preference and initially allocated supervisor. Former supervisors lose current management access after reassignment. Former participants keep their permitted history.
+
+These are provisional software policies. Formal stages, successful completion, grading, registration, and communication are deferred. Run `node prisma/verify-thesis-interventions.mjs <seeded-K4-baseline>` for backend and independent-process checks. After building, use `node prisma/verify-thesis-interventions-http.mjs <seeded-K4-baseline>` for production HTTP and add `--browser` for Chrome. Each verifier creates isolated test copies.
+
+## Milestone K manual acceptance (K6)
+
+The Project Owner inspected the initial K6 workflows and authorized working-database deployment based on that inspection and the automated verification. Comprehensive scenario-by-scenario manual testing is deferred to Milestone N. The K6 database and its testing changes are preserved for follow-up. See the [development handoff](docs/DEVELOPMENT_HANDOFF.md) for the deployment and verification record.
+
+Use the prepared, isolated 14-migration database. The Administrator is `transfer-admin@example.test`. Faculty and students below use `@gub-thesis.test`. All of these demo accounts use the disposable password for this fixture. For the prepared Windows fixture, open PowerShell at the repository root when K6 is authorized:
+
+```powershell
+$fixture = Get-Content -LiteralPath 'out/k6-acceptance.json' -Raw | ConvertFrom-Json
+if ($fixture.database -notmatch '^prisma/i-owner-[a-f0-9-]{36}\.db$' -or
+    !(Test-Path -LiteralPath $fixture.database -PathType Leaf)) { throw 'Expected the prepared K6 database.' }
+$demoPassword = Get-Content -LiteralPath 'out/k6-acceptance.password.dpapi' | ConvertTo-SecureString
+Set-Clipboard -Value ([pscredential]::new('K6', $demoPassword).GetNetworkCredential().Password)
+Remove-Variable demoPassword
+$env:DATABASE_URL = "file:./$($fixture.database)"
+try {
+    npm.cmd run dev -- --hostname 127.0.0.1 --port 3002
+} finally {
+    Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+}
+```
+
+Open `http://127.0.0.1:3002/login`. Use separate browser profiles for actors whose sessions must remain signed in. Clear the clipboard with `Set-Clipboard -Value ' '` after use. If port 3002 is occupied, choose a free port and open that port in the browser. Use Ctrl+C to stop the foreground server.
+
+| Scenario | Work through in order |
+| --- | --- |
+| Proposal handoff | As `farhana.islam`, approve **Demo review proposal 1** in Applied Computing with Farhana as the original preference and confirm the additional consultation. As `proposal1`, check **Current thesis** and the continuing Team roster lock. |
+| Topic and different-supervisor leader transfer | As `kamal.uddin`, revise the topic of **Demo Proposal Pair**. In the Administrator’s thesis detail, move leader `proposal2` to **Demo Review Team 12**, naming `proposal3` as the source replacement leader. Kamal and `sara.noor` approve separately. The Administrator executes. Student 2 should see the receiving thesis and keep access to the Pair’s original proposal. Team 12’s original proposal remains private to its submitted roster. |
+| Shared supervisor and missing or rejected approval | Move `proposal5` from **Demo Proposal Trio** to **Demo Review Team 14**. Before approval, check that execution is unavailable. Sara approves for both teams, and the Administrator executes. Next submit a transfer for `proposal6` between those same teams. Reject it as Sara with feedback and check the terminal case. |
+| Reassignment with a ready transfer | The transfer of `proposal18` from **Demo Reassignment Source** to **Demo Review Team 16** starts ready. Open a reassignment for Team 16 and approve it as Farhana with `rafi.qadir` as the replacement. Check that the ready transfer is now stale. Farhana’s existing session should lose the Team 16 supervision page. Rafi gains it. Cancel the stale case and create a new one if testing fresh Sara and Rafi approvals. |
+| Individual and final withdrawal | After the shared-supervisor scenario, record `proposal6`’s individual withdrawal from the Trio. Check that its remaining team and supervision stay active and Student 6 loses current-thesis access. Separately, withdraw `proposal15` from **Demo Review Team 15** in Methods and confirm administrative ending. The team should disappear from Rafi’s ongoing supervision list. |
+| Intervention and legacy | `proposal13` starts with two recorded individual withdrawals and an active hold. Check **Current thesis** and try creating a team. As Administrator, record clearance in **Withdrawal interventions**. Repeat the admission check. As `arif.hasan`, confirm that Team Meghna’s pending legacy application is still available. |
+
+The automated lifecycle verifier covers the full repeated-withdrawal sequence across separate admissions, including a fresh hold after clearance. Independent-process contention and forced rollback are also automated and need no manual reproduction. Run `node prisma/verify-supervision-lifecycle.mjs` to repeat the connected lifecycle on a separate copy.
+
+To regenerate the manual fixture, provide `prisma/setup-supervision-demo.mjs` with either the seeded K4 fresh baseline `prisma/k4-fresh.db` or a new database named `prisma/k6-seed-<GUID>.db`. For the latter, create the empty SQLite file, run Prisma deploy and generate, and run the standard demo seed on that file. Supply a disposable `SEED_USER_PASSWORD` from a masked prompt using the earlier setup pattern, then run `node prisma/setup-supervision-demo.mjs <baseline>`. It outputs the new database path and ready case ID. It creates its own copy and uses the supplied password for the seeded fictional accounts. Clear the environment variable after setup.
 
 ## License
 

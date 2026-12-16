@@ -22,6 +22,7 @@ async function AdminDashboard() {
         <Link href="/admin/academic-periods" prefetch={false} className="underline underline-offset-4">Academic periods</Link>
         <Link href="/admin/research-cells" prefetch={false} className="underline underline-offset-4">Research cells</Link>
         <Link href="/admin/faculty" prefetch={false} className="underline underline-offset-4">Manage faculty</Link>
+        <Link href="/admin/theses" prefetch={false} className="underline underline-offset-4">Continuing theses</Link>
       </nav>
       <dl className="mt-6 grid gap-3 sm:grid-cols-3">
         {summary.map(({ label, value }) => (

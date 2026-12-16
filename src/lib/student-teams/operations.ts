@@ -8,13 +8,14 @@ import { getActivityWindowState, getReorganizationDeadlineState } from "@/lib/ac
 import { evaluateAcademicEligibility, type EligibilityPolicy } from "@/lib/eligibility";
 import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
-import { ACTIVE_PROPOSAL_STATUSES } from "@/lib/proposals/participation";
+import { ACTIVE_PROPOSAL_STATUSES, hasRevisedParticipation } from "@/lib/proposals/participation";
+import { hasWithdrawalRestriction } from "@/lib/withdrawal-restrictions";
 
 export const TEAM_CAPACITY = 3;
 type Tx = Prisma.TransactionClient;
 export type TeamFailureCode = "FORBIDDEN" | "UNAVAILABLE" | "PERIOD_CHANGED" | "WINDOW_CLOSED" |
   "ALREADY_MEMBER" | "INELIGIBLE" | "FULL" | "LOCKED" | "DUPLICATE" |
-  "STALE" | "TRANSFER_REQUIRED" | "NOT_SOLO" | "BUSY";
+  "STALE" | "TRANSFER_REQUIRED" | "NOT_SOLO" | "BUSY" | "CLEARANCE";
 
 class Denied extends Error {
   constructor(readonly code: TeamFailureCode) { super(code); }
@@ -58,6 +59,7 @@ async function readTeam(tx: Tx, groupId: string, participantId?: string) {
     team.allocatedFacultyId === null && team.allocatedAt === null && team.allocatedTopic === null, "LOCKED");
   requireCondition(team.members.length >= 1 && team.members.length <= TEAM_CAPACITY &&
     team.members.filter(member => member.role === "LEADER").length === 1, "UNAVAILABLE");
+  requireCondition(!await hasRevisedParticipation(tx, team.members.map(member => member.studentId)), "LOCKED");
   return { ...team, academicPeriodId: team.academicPeriodId };
 }
 
@@ -168,10 +170,12 @@ async function availability(check: () => unknown | Promise<unknown>) {
   }
 }
 
-function checkCreation(actor: StudentState, period: CurrentPeriod, now: Date, policy: EligibilityPolicy | null) {
+async function checkCreation(tx: Tx, actor: StudentState, period: CurrentPeriod, now: Date, policy: EligibilityPolicy | null) {
   requireCondition(!actor.memberships.length, "ALREADY_MEMBER");
   requireCondition(formationState(period, now) === "OPEN", "WINDOW_CLOSED");
   requireCondition(eligible(actor, policy), "INELIGIBLE");
+  requireCondition(!await hasWithdrawalRestriction(tx, [actor.id]), "CLEARANCE");
+  requireCondition(!await hasRevisedParticipation(tx, [actor.id]), "LOCKED");
 }
 
 // Callers must derive userId from requireRole("STUDENT"), never from client input.
@@ -208,12 +212,15 @@ export function createTeamOperations(db: PrismaClient, clock: () => Date = () =>
     const window = admissionWindow(period, now);
     const policy = snapshot ? snapshot.policy : await readEligibilityPolicy(tx);
     requireCondition(team.members.every(m => eligible(m.student, policy)), "INELIGIBLE");
+    requireCondition(!await hasWithdrawalRestriction(tx, team.members.map(member => member.studentId)), "UNAVAILABLE");
     return { period, policy, window } as const;
   }
 
   async function findCandidate(tx: Tx, actor: StudentState, code: string, policy: EligibilityPolicy | null) {
     const candidate = await tx.student.findUnique({ where: { studentCode: candidateCode(code) }, select: studentSelect });
     requireCondition(candidate && candidate.id !== actor.id && !candidate.memberships.length && eligible(candidate, policy), "UNAVAILABLE");
+    requireCondition(!await hasRevisedParticipation(tx, [candidate.id]), "UNAVAILABLE");
+    requireCondition(!await hasWithdrawalRestriction(tx, [candidate.id]), "UNAVAILABLE");
     return candidate;
   }
 
@@ -222,6 +229,8 @@ export function createTeamOperations(db: PrismaClient, clock: () => Date = () =>
   }, snapshot?: { period: CurrentPeriod | null; policy: EligibilityPolicy | null }) {
     requireCondition(invitation.status === "PENDING", "STALE");
     requireCondition(!actor.memberships.length, "ALREADY_MEMBER");
+    requireCondition(!await hasWithdrawalRestriction(tx, [actor.id]), "CLEARANCE");
+    requireCondition(!await hasRevisedParticipation(tx, [actor.id]), "LOCKED");
     const team = await readTeam(tx, invitation.groupId);
     requireCondition(team.members.some(m => m.studentId === invitation.inviterId && m.role === "LEADER"), "STALE");
     requireCondition(team.members.length < TEAM_CAPACITY, "FULL");
@@ -230,6 +239,7 @@ export function createTeamOperations(db: PrismaClient, clock: () => Date = () =>
     await checkPriorParticipation(tx, period.id, actor.id, admissionWindow(period, now), "WINDOW_CLOSED");
     const policy = snapshot ? snapshot.policy : await readEligibilityPolicy(tx);
     requireCondition(eligible(actor, policy) && team.members.every(m => eligible(m.student, policy)), "INELIGIBLE");
+    requireCondition(!await hasWithdrawalRestriction(tx, team.members.map(member => member.studentId)), "UNAVAILABLE");
     return team;
   }
 
@@ -244,7 +254,7 @@ export function createTeamOperations(db: PrismaClient, clock: () => Date = () =>
       return run(userId, async (tx, actor, now) => {
         requireCondition(!actor.memberships.length, "ALREADY_MEMBER");
         const period = await readPeriod(tx, expectedPeriodId);
-        checkCreation(actor, period, now, await readEligibilityPolicy(tx));
+        await checkCreation(tx, actor, period, now, await readEligibilityPolicy(tx));
         const id = randomUUID();
         const team = await tx.thesisGroup.create({
           data: {
@@ -274,9 +284,9 @@ export function createTeamOperations(db: PrismaClient, clock: () => Date = () =>
         const history = await memberships(tx, actor.id);
         const { incoming, outgoing } = await invitations(tx, actor.id);
         const snapshot = { period, policy };
-        const createBlocked = await availability(() => {
+        const createBlocked = await availability(async () => {
           requireCondition(period, "PERIOD_CHANGED");
-          checkCreation(actor, period, now, policy);
+          await checkCreation(tx, actor, period, now, policy);
         });
         const inviteBlocked = membership && await availability(() => inviteContext(tx, actor, membership.group.id, now, snapshot));
         const rosterBlocked = membership && await availability(() => reorganizationTeam(tx, membership.group.id, actor.id, now));

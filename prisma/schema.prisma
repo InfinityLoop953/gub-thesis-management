@@ -54,6 +54,43 @@ enum ThesisProposalStatus {
   WITHDRAWN
 }
 
+enum ContinuingParticipationEndReason {
+  TRANSFERRED
+  WITHDRAWN
+  COMPLETED
+}
+
+enum ContinuingThesisEndReason {
+  NO_PARTICIPANTS_AFTER_WITHDRAWAL
+  COMPLETED
+}
+
+enum ContinuingMembershipChangeStatus {
+  PENDING
+  REJECTED
+  CANCELLED
+  EXECUTED
+}
+
+enum TransferDecisionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TransferApprovalSide {
+  SOURCE
+  DESTINATION
+  BOTH
+}
+
+enum SupervisorReassignmentStatus {
+  PENDING
+  REJECTED
+  CANCELLED
+  EXECUTED
+}
+
 // How a supervisor selects groups. minCgpa applies only to MINIMUM_CGPA.
 enum SelectionMethod {
   MINIMUM_CGPA
@@ -121,6 +158,12 @@ model User {
   student  Student?
   faculty  Faculty?
   sessions Session[]
+  initiatedTransfers ContinuingMembershipChange[] @relation("TransferInitiator")
+  resolvedTransfers ContinuingMembershipChange[] @relation("TransferResolver")
+  initiatedReassignments SupervisorReassignmentCase[] @relation("ReassignmentInitiator")
+  cancelledReassignments SupervisorReassignmentCase[] @relation("ReassignmentCanceller")
+  recordedWithdrawals ContinuingThesisWithdrawal[]
+  issuedWithdrawalClearances WithdrawalClearance[]
 }
 
 // Stores only a hash of the browser token, so sessions can be revoked.
@@ -156,6 +199,9 @@ model Student {
   submittedProposals ThesisProposal[] @relation("ProposalSubmitter")
   withdrawnProposals ThesisProposal[] @relation("ProposalWithdrawer")
   proposalParticipation ThesisProposalParticipant[]
+  continuingParticipation ContinuingThesisParticipant[]
+  continuingTransfers ContinuingMembershipChange[]
+  withdrawalClearances WithdrawalClearance[]
 }
 
 model Faculty {
@@ -179,7 +225,13 @@ model Faculty {
   preferredProposals ThesisProposal[]
   startedReviews ThesisProposal[] @relation("ProposalReviewer")
   academicDecisions ThesisProposal[] @relation("ProposalDecider")
-  continuingSupervision ContinuingThesis[]
+  continuingSupervision ContinuingThesis[] @relation("CurrentContinuingSupervisor")
+  initialContinuingSupervision ContinuingThesis[] @relation("InitialContinuingSupervisor")
+  topicRevisions ThesisTopicRevision[]
+  transferDecisions ContinuingTransferDecision[]
+  outgoingReassignments SupervisorReassignmentCase[] @relation("ReassignmentOutgoing")
+  receivingReassignments SupervisorReassignmentCase[] @relation("ReassignmentReceiving")
+  decidedReassignments SupervisorReassignmentCase[] @relation("ReassignmentDecider")
 }
 
 model ResearchCell {
@@ -245,6 +297,10 @@ model GroupMember {
   group   ThesisGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
   student Student     @relation(fields: [studentId], references: [id], onDelete: Restrict)
   proposalParticipation ThesisProposalParticipant[]
+  continuingParticipation ContinuingThesisParticipant?
+  outgoingTransfers ContinuingMembershipChange[] @relation("TransferSourceMembership")
+  proposedLeadership ContinuingMembershipChange[] @relation("TransferReplacementLeader")
+  withdrawalLeadership ContinuingThesisWithdrawal[]
 
   @@index([studentId, groupId])
   // A student can have only one ACTIVE membership.
@@ -359,15 +415,175 @@ model ContinuingThesis {
   teamId         String   @unique
   supervisorId   String
   supervisorName String
+  initialSupervisorId String
+  initialSupervisorName String
   title          String
   allocatedAt    DateTime
   endedAt        DateTime?
+  endReason      ContinuingThesisEndReason?
+  managementRevision Int @default(0)
 
   proposal   ThesisProposal @relation(fields: [proposalId], references: [id], onDelete: Restrict)
   team       ThesisGroup    @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  supervisor Faculty        @relation(fields: [supervisorId], references: [id], onDelete: Restrict)
+  supervisor Faculty        @relation("CurrentContinuingSupervisor", fields: [supervisorId], references: [id], onDelete: Restrict)
+  initialSupervisor Faculty @relation("InitialContinuingSupervisor", fields: [initialSupervisorId], references: [id], onDelete: Restrict)
+  participants ContinuingThesisParticipant[]
+  topicRevisions ThesisTopicRevision[]
+  outgoingTransfers ContinuingMembershipChange[] @relation("TransferSourceThesis")
+  incomingTransfers ContinuingMembershipChange[] @relation("TransferDestinationThesis")
+  reassignments SupervisorReassignmentCase[]
 
   @@index([supervisorId, endedAt])
+}
+
+model ContinuingThesisParticipant {
+  id         String   @id @default(cuid())
+  thesisId   String
+  studentId  String
+  membershipId String @unique
+  startedAt  DateTime
+  endedAt    DateTime?
+  endReason  ContinuingParticipationEndReason?
+
+  thesis     ContinuingThesis @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  student    Student          @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  membership GroupMember      @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  outgoingTransfers ContinuingMembershipChange[]
+  withdrawal ContinuingThesisWithdrawal?
+  clearance WithdrawalClearance?
+
+  @@unique([studentId], map: "ContinuingThesisParticipant_one_active", where: raw("\"endedAt\" IS NULL"))
+  @@index([thesisId, endedAt])
+  @@index([studentId, startedAt])
+}
+
+model ThesisTopicRevision {
+  id String @id @default(cuid())
+  thesisId String
+  revision Int
+  title String
+  description String
+  reason String
+  supervisorId String
+  supervisorName String
+  revisedAt DateTime @default(now())
+
+  thesis ContinuingThesis @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  supervisor Faculty @relation(fields: [supervisorId], references: [id], onDelete: Restrict)
+
+  @@unique([thesisId, revision])
+}
+
+model ContinuingMembershipChange {
+  id String @id @default(cuid())
+  studentId String
+  sourceThesisId String
+  destinationThesisId String
+  sourceMembershipId String
+  sourceParticipationId String
+  replacementLeaderId String?
+  reason String
+  initiatedById String
+  initiatedAt DateTime @default(now())
+  sourceRevision Int
+  destinationRevision Int
+  status ContinuingMembershipChangeStatus @default(PENDING)
+  resolvedById String?
+  resolvedAt DateTime?
+  cancellationReason String?
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  sourceThesis ContinuingThesis @relation("TransferSourceThesis", fields: [sourceThesisId], references: [id], onDelete: Restrict)
+  destinationThesis ContinuingThesis @relation("TransferDestinationThesis", fields: [destinationThesisId], references: [id], onDelete: Restrict)
+  sourceMembership GroupMember @relation("TransferSourceMembership", fields: [sourceMembershipId], references: [id], onDelete: Restrict)
+  sourceParticipation ContinuingThesisParticipant @relation(fields: [sourceParticipationId], references: [id], onDelete: Restrict)
+  replacementLeader GroupMember? @relation("TransferReplacementLeader", fields: [replacementLeaderId], references: [id], onDelete: Restrict)
+  initiatedBy User @relation("TransferInitiator", fields: [initiatedById], references: [id], onDelete: Restrict)
+  resolvedBy User? @relation("TransferResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+  decisions ContinuingTransferDecision[]
+
+  @@unique([studentId], map: "ContinuingMembershipChange_one_open", where: raw("\"status\" = 'PENDING'"))
+  @@index([studentId, resolvedAt])
+  @@index([sourceThesisId, status])
+  @@index([destinationThesisId, status])
+}
+
+model ContinuingTransferDecision {
+  id String @id @default(cuid())
+  changeId String
+  supervisorId String
+  side TransferApprovalSide
+  status TransferDecisionStatus @default(PENDING)
+  decidedAt DateTime?
+  feedback String?
+
+  change ContinuingMembershipChange @relation(fields: [changeId], references: [id], onDelete: Restrict)
+  supervisor Faculty @relation(fields: [supervisorId], references: [id], onDelete: Restrict)
+
+  @@unique([changeId, supervisorId])
+  @@unique([changeId, side])
+  @@index([supervisorId, status])
+}
+
+model SupervisorReassignmentCase {
+  id String @id @default(cuid())
+  thesisId String
+  outgoingSupervisorId String
+  outgoingSupervisorName String
+  initiatedById String
+  initiatedAt DateTime @default(now())
+  reason String
+  expectedRevision Int
+  status SupervisorReassignmentStatus @default(PENDING)
+  replacementSupervisorId String?
+  replacementSupervisorName String?
+  decidedById String?
+  decidedByName String?
+  decidedAt DateTime?
+  explanation String?
+  consultationConfirmed Boolean @default(false)
+  cancelledById String?
+  cancelledAt DateTime?
+  cancellationReason String?
+
+  thesis ContinuingThesis @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  outgoingSupervisor Faculty @relation("ReassignmentOutgoing", fields: [outgoingSupervisorId], references: [id], onDelete: Restrict)
+  replacementSupervisor Faculty? @relation("ReassignmentReceiving", fields: [replacementSupervisorId], references: [id], onDelete: Restrict)
+  decidedBy Faculty? @relation("ReassignmentDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  initiatedBy User @relation("ReassignmentInitiator", fields: [initiatedById], references: [id], onDelete: Restrict)
+  cancelledBy User? @relation("ReassignmentCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  @@unique([thesisId], map: "SupervisorReassignmentCase_one_open", where: raw("\"status\" = 'PENDING'"))
+  @@index([thesisId, decidedAt])
+  @@index([status, initiatedAt])
+}
+
+model ContinuingThesisWithdrawal {
+  participationId String @id
+  administratorId String
+  reason String
+  consultationConfirmed Boolean
+  recordedAt DateTime
+  replacementLeaderId String?
+
+  participation ContinuingThesisParticipant @relation(fields: [participationId], references: [id], onDelete: Restrict)
+  administrator User @relation(fields: [administratorId], references: [id], onDelete: Restrict)
+  replacementLeader GroupMember? @relation(fields: [replacementLeaderId], references: [id], onDelete: Restrict)
+}
+
+model WithdrawalClearance {
+  id String @id @default(cuid())
+  studentId String
+  qualifyingParticipationId String @unique
+  administratorId String
+  reason String
+  clearedAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  qualifyingParticipation ContinuingThesisParticipant @relation(fields: [qualifyingParticipationId], references: [id], onDelete: Restrict)
+  administrator User @relation(fields: [administratorId], references: [id], onDelete: Restrict)
+
+  @@index([studentId, clearedAt])
 }
 
 model ThesisProposalParticipant {

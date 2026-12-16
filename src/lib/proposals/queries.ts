@@ -12,7 +12,7 @@ const activeFaculty = { role: "FACULTY", isActive: true } as const;
 export function listProposals(userId: string) {
   return prisma.thesisProposal.findMany({
     where: { participants: { some: { student: { userId } } } },
-    select: { ...selection, continuingThesis: { select: { supervisorName: true } } },
+    select: selection,
     orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
   });
 }
@@ -24,7 +24,7 @@ export async function getProposal(userId: string, id: string) {
       ...selection, courseCode: true, courseType: true, problemStatement: true, motivation: true,
       researchCellCode: true, withdrawnAt: true,
       reviewStartedAt: true, decidedAt: true, decisionFeedback: true, alternativeReason: true,
-      continuingThesis: { select: { supervisorName: true, allocatedAt: true } },
+      continuingThesis: { select: { initialSupervisorName: true, allocatedAt: true } },
       participants: { orderBy: [{ role: "asc" }, { name: "asc" }], select: { name: true, role: true } },
       researchCell: {
         select: { isActive: true, faculty: {

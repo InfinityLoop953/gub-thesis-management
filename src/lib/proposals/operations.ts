@@ -8,7 +8,8 @@ import { getActivityWindowState } from "@/lib/academic-periods/schedule";
 import { evaluateAcademicEligibility } from "@/lib/eligibility";
 import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
-import { ACTIVE_PROPOSAL_STATUSES, hasExistingThesisConflict, hasUnreleasedProposal } from "./participation";
+import { ACTIVE_PROPOSAL_STATUSES, hasLegacyThesisConflict, hasRevisedParticipation } from "./participation";
+import { hasWithdrawalRestriction, rosterInterventionMessage } from "@/lib/withdrawal-restrictions";
 
 type Tx = Prisma.TransactionClient;
 const userFields = { role: true, isActive: true, studentApprovedAt: true, name: true, email: true } as const;
@@ -31,6 +32,7 @@ export const proposalMessages = {
   ROSTER: "The team must have one to three participants and exactly one leader.",
   PROFILE: "Every participant must have an active, approved account and meet the global academic eligibility policy with a complete profile.",
   POLICY: "Academic eligibility settings are unavailable.",
+  CLEARANCE: rosterInterventionMessage,
   PERIOD: "Your team must belong to the current academic period.",
   WINDOW: "The proposal submission window is closed or has not opened.",
   CONFLICT: "A participant or team has an active application, proposal, or allocation. Contact an Administrator if the conflict is unexpected.",
@@ -83,10 +85,11 @@ async function readiness(tx: Tx, userId: string, now: Date) {
   if (team.members.some(({ student }) => student.user.role !== "STUDENT" || !canAccessPortal(student.user) ||
       evaluateAcademicEligibility(student, policy).status !== "eligible")) return unavailable("PROFILE");
   const ids = team.members.map(row => row.studentId);
+  if (await hasWithdrawalRestriction(tx, ids)) return unavailable("CLEARANCE");
   const activeTeam = await tx.thesisProposal.findFirst({
     where: { teamId: team.id, status: { in: [...ACTIVE_PROPOSAL_STATUSES] } }, select: { id: true },
   });
-  if (activeTeam || await hasUnreleasedProposal(tx, ids) || await hasExistingThesisConflict(tx, ids)) return unavailable("CONFLICT");
+  if (activeTeam || await hasRevisedParticipation(tx, ids) || await hasLegacyThesisConflict(tx, ids)) return unavailable("CONFLICT");
   return { actor, team, period, leader, revision, code: null };
 }
 

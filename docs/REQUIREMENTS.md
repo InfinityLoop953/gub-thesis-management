@@ -49,7 +49,31 @@ The review and allocation workflow is deployed to the working database. A curren
 
 - Approval checks the current roster, participants, policy, active supervisor affiliation and confirmed workload. It keeps the original preference and creates one continuing thesis record per managed team. An alternative supervisor requires a student-visible explanation and an offline agreement declaration. Preferred Head self-allocation requires consultation with another relevant faculty member. These are provisional software rules.
 - Continuing workload counts distinct teams with unended revised allocations and known still-active legacy final allocations across periods. Pending preferences reserve no capacity. Legacy application capacity stays separate. Archived proposals retain their original period without retroactive enrollment.
-- Supervisor reassignment, continuing withdrawal, completion, supervisor-approved roster changes and continuing Thesis A/B/C progression remain deferred.
+- Continuing supervision changes after approval follow the reassignment, withdrawal and exceptional transfer rules below. Academic completion and continuing Thesis A/B/C progression remain deferred.
+
+## Continuing participation foundation
+
+- `GroupMember` remains authoritative for team membership and leadership. `ContinuingThesisParticipant` records academic participation intervals linked to the exact membership and permits only one active continuing participation per student.
+- On approval, the decision, allocation, continuing participation and release of pending proposal claims commit together. Original proposals, participant snapshots and historical access are preserved. An approved proposal stays approved when someone later leaves the continuing team.
+- Original preference, initial allocation and current supervisor assignment are distinct. The current supervisor can read the live roster and initial proposal context in **Confirmed supervision**. A current participant can see their thesis, supervisor and originating period in **Current thesis**. Joining later does not grant access to the original proposal.
+- The continuing participation model, topic revisions, exceptional transfers, supervisor reassignment and withdrawal intervention were deployed to the working database in K7.1.
+
+## Research topic revisions and exceptional transfers
+
+- The currently assigned active supervisor may revise the topic of an ongoing thesis after offline discussion with the team. Each revision records title, description, reason, supervisor and date. The original approved material and previous revisions are preserved. Editing against an older revision requires a reload.
+- An Administrator submits the exact transfer case. The source and receiving supervisors must approve, with one approval when the supervisor is shared. A rejection requires feedback. The Administrator may cancel an open case with a reason or explicitly execute after all approvals. Changes to the proposal require a new case. Approval never executes a transfer.
+- Provisional software policy limits transfers to ongoing teams in the same original academic period and research cell. That period may be archived. The student must be active, approved, eligible and free of conflicting participation. The receiving team may have at most three participants. The source keeps at least one participant, and a transferring leader requires an approved eligible replacement. The receiving leader stays in place.
+- Execution rechecks authority, approvals, live rosters, capacity and management revisions. A stale case must be cancelled and resubmitted. The transaction closes the source intervals and creates destination intervals while preserving the original proposals and both allocations. A transfer does not count as withdrawal or change supervision workload.
+- Students can see their current team, appropriate topic history, and their completed transfers. Only original participants retain access to submitted proposal history. Transfer reasons and supervisor feedback remain with the authorized supervisors and Administrators.
+- Transfer case history displays the recorded replacement-leader plan. Current leadership is displayed in the live roster, where later changes can be represented accurately.
+- K4 adds exceptional supervisor reassignment, individual continuing withdrawal, and Administrator clearance. Formal stage progression and communication remain deferred.
+
+## Supervisor reassignment and withdrawal intervention
+
+- Administrators initiate or cancel exceptional reassignment cases. The current Head of the thesis’s active cell decides. Approval requires consultation and an active affiliated replacement with available revised capacity. The Head cannot appoint themselves. Approval moves the occupied place atomically and preserves the original preference, initial allocation, thesis identity, topic revisions, and participation. An unavailable outgoing supervisor does not end the thesis. A case can wait for an active Head.
+- Administrators record individual withdrawals after offline consultation and explicit confirmation. The exact continuing and membership intervals end together. A departing leader needs an active, approved replacement if the team continues. The final withdrawal explicitly ends the thesis administratively and releases capacity. It records no academic completion outcome.
+- The second and each later individual continuing withdrawal requires clearance before new admission. A recorded clearance covers one exact latest qualifying interval and preserves historical withdrawals. Transfers, rejected proposals, and pre-approval withdrawals do not count. Team admission, proposal submission and approval, legacy applications, and exceptional transfer check the restriction in their mutation paths. Ordinary history access, team departure, and invitation decline remain available.
+- Current supervision is visible to the assigned supervisor. Students retain personal history and original proposal access while losing access based on former participation. Case explanations remain with authorized case viewers. These policies are provisional.
 
 ## Planned revised workflow
 

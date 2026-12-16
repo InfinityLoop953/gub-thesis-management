@@ -5,7 +5,8 @@ import { canAccessPortal } from "@/config/auth";
 import { evaluateAcademicEligibility, type EligibilityPolicy } from "@/lib/eligibility";
 import { readEligibilityPolicy } from "@/lib/eligibility-policy";
 import { prisma } from "@/lib/prisma";
-import { hasExistingThesisConflict } from "@/lib/proposals/participation";
+import { hasLegacyThesisConflict, hasRevisedParticipation } from "@/lib/proposals/participation";
+import { hasWithdrawalRestriction, rosterInterventionMessage } from "@/lib/withdrawal-restrictions";
 import { assertCellHead, cellHeadMembership } from "@/lib/research-cells/authorization";
 import { hasLegacyAllocation, supervisionWorkloads } from "./workload";
 
@@ -28,7 +29,7 @@ export const approvalFields = {
     status: true, academicPeriodId: true, allocationStatus: true, allocatedFacultyId: true, allocatedAt: true, allocatedTopic: true,
     continuingThesis: { select: { id: true } },
     members: { where: { status: "ACTIVE" }, select: {
-      id: true, role: true, studentId: true,
+      id: true, role: true, studentId: true, joinedAt: true, leftAt: true,
       student: { select: {
         department: true, completedCredits: true, cgpa: true,
         user: { select: { role: true, isActive: true, studentApprovedAt: true } },
@@ -53,14 +54,14 @@ export async function approvalBlockers(tx: Tx, proposal: ApprovalProposal, polic
   if (team.status === "DISBANDED" || team.academicPeriodId !== proposal.academicPeriodId ||
       team.members.length < 1 || team.members.length > 3 || team.members.filter(row => row.role === "LEADER").length !== 1 ||
       participants.length !== team.members.length || participants.some(row => row.releasedAt !== null ||
-        !team.members.some(member => member.id === row.membershipId && member.studentId === row.studentId && member.role === row.role))) {
+        !team.members.some(member => member.id === row.membershipId && member.studentId === row.studentId &&
+          member.role === row.role && member.leftAt === null))) {
     return ["The active roster and unreleased participation must match the submitted roster."];
   }
   const ids = participants.map(row => row.studentId);
+  if (await hasWithdrawalRestriction(tx, ids)) return [rosterInterventionMessage];
   if (team.continuingThesis || hasLegacyAllocation(team) ||
-      await tx.thesisProposalParticipant.findFirst({
-        where: { studentId: { in: ids }, releasedAt: null, proposalId: { not: proposal.id } }, select: { proposalId: true },
-      }) || await hasExistingThesisConflict(tx, ids)) {
+      await hasRevisedParticipation(tx, ids, proposal.id) || await hasLegacyThesisConflict(tx, ids)) {
     return ["A continuing thesis, legacy application or allocation, or another proposal conflicts with this roster."];
   }
   if (!policy || team.members.some(member => participantOutcome(member, policy) !== "Eligible")) {
@@ -152,6 +153,9 @@ export function createReviewOperations(db: PrismaClient, clock: () => Date = () 
           throw new ReviewError("This supervisor has no revised capacity for a new allocation.");
         }
         const now = clock();
+        if (proposal.team.members.some(member => member.joinedAt > now)) {
+          throw new ReviewError("The roster has a membership that starts after the allocation time.");
+        }
         await tx.thesisProposal.update({
           where: { id: proposal.id },
           data: {
@@ -160,10 +164,18 @@ export function createReviewOperations(db: PrismaClient, clock: () => Date = () 
             alternativeAgreed: alternative, selfConsultationConfirmed: self,
             continuingThesis: { create: {
               teamId: proposal.teamId, supervisorId: supervisor.id, supervisorName: supervisor.user.name,
+              initialSupervisorId: supervisor.id, initialSupervisorName: supervisor.user.name,
               title: proposal.title, allocatedAt: now,
+              participants: { create: proposal.participants.map(({ studentId, membershipId }) => ({
+                studentId, membershipId, startedAt: now,
+              })) },
             } },
           },
         });
+        const released = await tx.thesisProposalParticipant.updateMany({
+          where: { proposalId: proposal.id, releasedAt: null }, data: { releasedAt: now },
+        });
+        if (released.count !== proposal.participants.length) throw new ReviewError("The submitted roster changed. Reload the proposal.");
       }, { timeout: 10000 });
     },
   };

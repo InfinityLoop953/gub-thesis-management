@@ -13,6 +13,7 @@ async function Content() {
   return <DashboardShell name={user.name} role="FACULTY" heading="Research Cell review">
     <div className="mt-6 space-y-5">
       <PortalLink href="/faculty/dashboard">Faculty dashboard</PortalLink>
+      {cells.length > 0 && <div><PortalLink href="/faculty/review/reassignments">Supervisor reassignments</PortalLink></div>}
       {cells.length ? <Card title="Your review queues">
         <ul className="space-y-3">{cells.map(cell => <li key={cell.id}>
           <PortalLink href={`/faculty/review/${cell.id}`}>{cell.name} · {cell.code}</PortalLink>

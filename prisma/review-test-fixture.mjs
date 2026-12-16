@@ -7,10 +7,10 @@ import Database from "better-sqlite3";
 import bcrypt from "bcryptjs";
 import { build } from "esbuild";
 
-export async function createReviewFixture(baseline) {
+export async function createReviewFixture(baseline, password = randomBytes(24).toString("hex")) {
   const tag = randomUUID();
   const target = `prisma/i-owner-${tag}.db`;
-  const password = randomBytes(24).toString("hex");
+  assert.ok([...password].length >= 12 && Buffer.byteLength(password, "utf8") <= 72, "Use a disposable password between 12 characters and 72 UTF-8 bytes.");
   assert.ok(!existsSync(target));
   const source = new Database(baseline, { readonly: true, fileMustExist: true });
   try { await source.backup(target); } finally { source.close(); }
@@ -39,7 +39,16 @@ export async function buildReviewTest(tag) {
       export { supervisionWorkloads } from './src/lib/review/workload';
       export { proposalOperations } from './src/lib/proposals/operations';
       export { getProposal } from './src/lib/proposals/queries';
+      export { getCurrentStudentThesis, getSupervisedThesis } from './src/lib/continuing-theses/queries';
+      export { submitSupervisorApplication } from './src/lib/applications/submit';
       export { teamOperations } from './src/lib/student-teams/operations';
+      export { reviseTopic } from './src/lib/continuing-theses/topics';
+      export { transferOperations } from './src/lib/continuing-theses/transfers';
+      export { reassignmentOperations } from './src/lib/continuing-theses/reassignment';
+      export { recordThesisWithdrawal, clearWithdrawalRestriction } from './src/lib/continuing-theses/withdrawal';
+      export { getOwnWithdrawalHistory, getReassignment } from './src/lib/continuing-theses/intervention-queries';
+      export { hasWithdrawalRestriction } from './src/lib/withdrawal-restrictions';
+      export { getTransferCase } from './src/lib/continuing-theses/transfer-queries';
       export { facultyRulesSelect, toFacultyRules } from './src/lib/applications/applicant';
     ` }, outfile, format: "esm", platform: "node", bundle: true, packages: "external",
     plugins: [{ name: "test-server-boundary", setup(builder) {

@@ -20,6 +20,10 @@ async function worker(bundle, argument) {
     await go;
     if (job.kind === "approve") await api.reviewOperations.approve(job.user, job.target, job.decision);
     if (job.kind === "withdraw") await api.proposalOperations.withdraw(job.user, job.proposalId);
+    if (job.kind === "create-team") {
+      const result = await api.teamOperations.createTeam(job.user, job.periodId);
+      if (!result.ok) throw Object.assign(new Error("Team creation refused"), { code: result.code });
+    }
     if (job.kind === "limit") await api.prisma.faculty.update({ where: { id: job.facultyId }, data: { revisedTeamLimit: 0 } });
     if (job.kind === "replace") await api.prisma.$transaction([
       api.prisma.researchCellFaculty.updateMany({ where: { researchCellId: job.cellId, isHead: true }, data: { isHead: false } }),
@@ -95,7 +99,15 @@ async function verify(baseline) {
     await assert.rejects(async () => api.proposalOperations.withdraw((await student(1)).userId, self.id), { code: "WITHDRAW" });
     const membership = await prisma.groupMember.findFirstOrThrow({ where: { groupId: self.teamId } });
     assert.equal((await api.teamOperations.dissolveSoloTeam((await student(1)).userId, membership.groupId)).code, "LOCKED");
-    assert.equal(await prisma.thesisProposalParticipant.count({ where: { proposalId: self.id, releasedAt: null } }), 1);
+    assert.equal(await prisma.thesisProposalParticipant.count({ where: { proposalId: self.id, releasedAt: null } }), 0);
+    const allocated = await prisma.continuingThesis.findUniqueOrThrow({
+      where: { proposalId: self.id }, include: { participants: true },
+    });
+    assert.equal(allocated.initialSupervisorId, farhana.id);
+    assert.equal(allocated.initialSupervisorName, allocated.supervisorName);
+    assert.equal(allocated.participants.length, 1);
+    assert.equal(allocated.participants[0].membershipId, membership.id);
+    assert.deepEqual(allocated.participants[0].startedAt, allocated.allocatedAt);
     assert.equal((await prisma.thesisGroup.findUniqueOrThrow({ where: { id: self.teamId } })).allocatedFacultyId, null);
     pass("preferred Head self-allocation, required consultation, continuing participation and legacy fields preserved");
 
@@ -152,24 +164,31 @@ async function verify(baseline) {
     assert.equal(final.status, results[0].ok ? "APPROVED" : "WITHDRAWN");
     console.log(`Withdrawal race: ${final.status}; competing terminal transition refused.`);
     assert.equal(await prisma.continuingThesis.count({ where: { proposalId: final.id } }), results[0].ok ? 1 : 0);
-    assert.equal(await prisma.thesisProposalParticipant.count({ where: { proposalId: final.id, releasedAt: null } }), results[0].ok ? 1 : 0);
+    assert.equal(await prisma.thesisProposalParticipant.count({ where: { proposalId: final.id, releasedAt: null } }), 0);
     assert.ok(final.reviewStartedAt);
     pass("independent-process withdrawal vs approval (one winner) with review history and matching records");
 
     const fault = await start(14, head);
-    db.exec("CREATE TRIGGER fail_review_allocation BEFORE INSERT ON ContinuingThesis BEGIN SELECT RAISE(ABORT, 'forced late failure'); END");
+    db.exec("CREATE TRIGGER fail_review_allocation BEFORE INSERT ON ContinuingThesisParticipant BEGIN SELECT RAISE(ABORT, 'forced late failure'); END");
     await assert.rejects(() => review.approve(head, fault, choice(farhana.id, { selfConsultation: true })));
     const rolledBack = await proposal(14);
     assert.equal(rolledBack.status, "UNDER_REVIEW");
     assert.equal(rolledBack.reviewRevision, fault.revision);
     assert.equal(rolledBack.decidedAt, null);
     assert.equal(await prisma.continuingThesis.count({ where: { proposalId: fault.proposalId } }), 0);
+    assert.equal(await prisma.thesisProposalParticipant.count({ where: { proposalId: fault.proposalId, releasedAt: null } }), 1);
     db.exec("DROP TRIGGER fail_review_allocation");
-    const faultRace = await race(bundle, [1, 2].map(() => ({
+    const concurrentApproval = {
       kind: "approve", user: head, target: fault, decision: choice(farhana.id, { selfConsultation: true }),
-    })));
+    };
+    const faultRace = await race(bundle, [concurrentApproval, concurrentApproval, {
+      kind: "create-team", user: (await student(14)).userId, periodId: rolledBack.academicPeriodId,
+    }]);
     assert.equal(faultRace.filter(item => item.ok).length, 1);
-    pass("forced late allocation failure rolls back decision and revision; simultaneous duplicate approvals yield one record");
+    assert.equal(faultRace[2].reason, "ALREADY_MEMBER");
+    assert.equal(await prisma.continuingThesisParticipant.count({ where: { thesis: { proposalId: fault.proposalId }, endedAt: null } }), 1);
+    assert.equal(await prisma.thesisProposalParticipant.count({ where: { proposalId: fault.proposalId, releasedAt: null } }), 0);
+    pass("late participation failure rolls back approval and claims; concurrent approvals and team creation leave exactly one assignment");
 
     const fifteen = await proposal(15);
     await prisma.academicPeriod.update({ where: { id: fifteen.academicPeriodId }, data: { status: "ARCHIVED" } });
@@ -224,12 +243,64 @@ async function verify(baseline) {
     assert.equal(resolved.decidedById, sara.id);
     assert.equal(resolved.reviewStartedById, farhana.id);
     console.log(`Race order: Head change ${replacement[0].ok ? "after approval" : "blocked approval"}; limit change ${limitRace[0].ok ? "after approval" : "blocked approval"}.`);
+    pass("concurrent Head replacement and limit update, deactivation and historical attribution");
+
+    const pairProposal = await proposal(2);
+    const member = await student(3);
+    const periodId = pairProposal.academicPeriodId;
+    await prisma.academicPeriod.update({ where: { id: periodId }, data: { status: "CURRENT" } });
+    const active = await prisma.continuingThesisParticipant.findFirstOrThrow({
+      where: { studentId: member.id, thesis: { proposalId: pairProposal.id }, endedAt: null },
+    });
+    const oldView = await api.getCurrentStudentThesis(member.userId);
+    assert.equal(oldView.title, pairProposal.title);
+    const inviteLeader = await student(8);
+    const targetTeam = await api.teamOperations.createTeam(inviteLeader.userId, periodId);
+    assert.ok(targetTeam.ok);
+
+    // Simulate an inconsistent imported roster to prove that the academic claim is authoritative.
+    const now = new Date();
+    await prisma.groupMember.update({ where: { id: active.membershipId }, data: { status: "LEFT", leftAt: now } });
+    assert.equal((await api.teamOperations.createTeam(member.userId, periodId)).code, "LOCKED");
+    assert.equal((await api.teamOperations.sendInvitation(inviteLeader.userId, targetTeam.value.id, member.studentCode)).code, "UNAVAILABLE");
+    const invitation = await prisma.teamInvitation.create({
+      data: { groupId: targetTeam.value.id, inviterId: inviteLeader.id, recipientId: member.id },
+    });
+    assert.equal((await api.teamOperations.acceptInvitation(member.userId, invitation.id)).code, "LOCKED");
+
+    const conflicting = (name, academicPeriodId) => prisma.thesisGroup.create({
+      data: { name, academicPeriodId, members: { create: { studentId: member.id, role: "LEADER" } } },
+      include: { members: true },
+    });
+    const managed = await conflicting("Controlled conflicting managed roster", periodId);
+    const blocked = await api.proposalOperations.preview(member.userId);
+    assert.equal(blocked.code, "CONFLICT");
+    const input = { title: "New fictional study", problemStatement: "Fictional question", motivation: "Fictional motivation",
+      researchCellId: main, preferredFacultyId: sara.id };
+    await assert.rejects(() => api.proposalOperations.submit(member.userId, blocked.revision, input), { code: "CONFLICT" });
+    await prisma.groupMember.update({ where: { id: managed.members[0].id }, data: { status: "LEFT", leftAt: new Date() } });
+    const legacyTeam = await conflicting("Controlled conflicting legacy roster", null);
+    const legacyResult = await api.submitSupervisorApplication(member.userId, sara.id, {
+      researchInterests: "Fictional interests", groupSkills: "Fictional skills", motivation: "Fictional motivation", proposedTopic: null,
+    });
+    assert.equal(legacyResult.code, "NOT_ELIGIBLE");
+    assert.ok(legacyResult.reasons.some(reason => reason.includes("continuing thesis")));
+    await prisma.groupMember.update({ where: { id: legacyTeam.members[0].id }, data: { status: "LEFT", leftAt: new Date() } });
+
+    await prisma.continuingThesisParticipant.update({ where: { id: active.id }, data: { endedAt: now, endReason: "WITHDRAWN" } });
+    assert.equal(await api.getCurrentStudentThesis(member.userId), null);
+    assert.equal((await api.getProposal(member.userId, pairProposal.id)).status, "APPROVED");
+    const newTeam = await api.teamOperations.createTeam(member.userId, periodId);
+    assert.ok(newTeam.ok);
+    const allowed = await api.proposalOperations.preview(member.userId);
+    assert.equal(allowed.code, null);
+    assert.ok(await api.proposalOperations.submit(member.userId, allowed.revision, input));
     assert.equal(db.pragma("integrity_check", { simple: true }), "ok");
     assert.deepEqual(db.pragma("foreign_key_check"), []);
-    pass("concurrent Head replacement and limit update, deactivation, historical attribution and SQLite integrity");
-    console.log("8 review backend scenario groups passed.");
+    pass("authoritative guards for team entry and both proposal paths; historical approval permits a later attempt");
+    console.log("9 review backend scenario groups passed.");
   } finally { db.close(); await prisma.$disconnect(); }
 }
 
 if (process.argv[2] === "--worker") await worker(process.argv[3], process.argv[4]);
-else await verify(process.argv[2] ?? "prisma/j2-fresh.db");
+else await verify(process.argv[2] ?? "prisma/k2-final-fresh.db");

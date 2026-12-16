@@ -5,9 +5,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { createReviewFixture } from "./review-test-fixture.mjs";
 import net from "node:net";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const browser = process.argv.includes("--browser");
-const baseline = process.argv.find((arg, index) => index > 1 && !arg.startsWith("--")) ?? "prisma/j2-fresh.db";
+const baseline = process.argv.find((arg, index) => index > 1 && !arg.startsWith("--")) ?? "prisma/k2-final-fresh.db";
 const tag = randomUUID();
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -81,13 +82,17 @@ async function run() {
       await head.fields({ consultation: true, confirm: true });
       await head.click("Confirm approval");
       await wait(() => proposal(2).status === "APPROVED", "approval recorded");
-      await head.see("Confirmed supervisor");
+      await head.see("Initially allocated supervisor");
       const participant = await chromeContext(base, "participant", processes, sockets);
       await login(participant, "proposal3@gub-thesis.test", "/student/dashboard");
       await participant.go(studentDetail(2));
-      await participant.see("Confirmed supervisor");
+      await participant.see("Initially allocated supervisor");
       await participant.see("Dr. Kamal Uddin");
-      console.log("PASS Chrome review workflow at 390px and 1280px: initiation, cancellation, rejection and feedback, reapplication, confirmed allocation and participant outcome.");
+      await participant.go("/student/thesis");
+      await participant.viewport(390);
+      await participant.see("Current supervisor");
+      await participant.see("Dr. Kamal Uddin");
+      console.log("PASS Chrome review workflow and current thesis at 390px and 1280px: decision, reapplication, allocation and student outcome.");
       return;
     }
 
@@ -150,7 +155,7 @@ async function run() {
     assert.equal(proposal(2).status, "APPROVED");
     assert.equal(proposal(2).decidedById, sara.id);
     const outcome = await page(studentDetail(2), member);
-    assert.match(outcome, /Confirmed supervisor/);
+    assert.match(outcome, /Initially allocated supervisor/);
     assert.match(outcome, /Dr. Kamal Uddin/);
     assert.doesNotMatch(outcome, /proposal2@gub-thesis.test|12025550102/);
     assert.doesNotMatch(await page(studentDetail(2), outsider), /A fictional problem for academic review/);
@@ -158,6 +163,45 @@ async function run() {
     assert.match(await page("/faculty/supervision", supervisor), /Demo review proposal 2/);
     assert.doesNotMatch(await page(detail(2), supervisor), /A fictional problem for academic review/);
     console.log("PASS replacement revokes existing session authority, historical attribution, student outcome privacy and supervisor-only allocation view.");
+
+    const assignment = db.prepare('SELECT * FROM ContinuingThesis WHERE proposalId=?').get(proposal(2).id);
+    const supervisionDetail = `/faculty/supervision/${assignment.id}`;
+    const ownSupervision = await page(supervisionDetail, supervisor);
+    assert.match(ownSupervision, /Demo Proposal Student 3/);
+    assert.match(ownSupervision, /Initially allocated supervisor/);
+    assert.doesNotMatch(ownSupervision, /proposal[23]@gub-thesis.test|1202555010[23]|"completedCredits"|"cgpa"/);
+    for (const cookie of [undefined, member, administrator, ordinary, cross]) {
+      assert.doesNotMatch(await page(supervisionDetail, cookie), /A fictional problem for academic review/);
+    }
+    const ownThesis = await page("/student/thesis", member);
+    assert.match(ownThesis, /Demo review proposal 2/);
+    assert.match(ownThesis, /Dr. Kamal Uddin/);
+    assert.doesNotMatch(ownThesis, /proposal2@gub-thesis.test|12025550102|A fictional motivation for academic review/);
+
+    // Controlled test states stand in for future transfer and reassignment operations.
+    const departing = db.prepare(`SELECT p.membershipId FROM ContinuingThesisParticipant p
+      JOIN Student s ON s.id=p.studentId WHERE p.thesisId=? AND s.userId=?`).pluck().get(assignment.id, student(3));
+    const joining = db.prepare('SELECT id FROM Student WHERE userId=?').pluck().get(student(8));
+    const membership = randomUUID();
+    const now = new Date().toISOString();
+    const rafi = faculty("rafi.qadir");
+    db.transaction(() => {
+      db.prepare("UPDATE ContinuingThesisParticipant SET endedAt=?,endReason='TRANSFERRED' WHERE membershipId=?").run(now, departing);
+      db.prepare("UPDATE GroupMember SET leftAt=?,status='LEFT' WHERE id=?").run(now, departing);
+      db.prepare("INSERT INTO GroupMember(id,groupId,studentId,joinedAt) VALUES(?,?,?,?)").run(membership, assignment.teamId, joining, now);
+      db.prepare("INSERT INTO ContinuingThesisParticipant(id,thesisId,studentId,membershipId,startedAt) VALUES(?,?,?,?,?)")
+        .run(randomUUID(), assignment.id, joining, membership, now);
+      db.prepare("UPDATE ContinuingThesis SET supervisorId=?,supervisorName='Dr. Rafi Qadir' WHERE id=?").run(rafi.id, assignment.id);
+    })();
+    assert.doesNotMatch(await page(supervisionDetail, supervisor), /A fictional problem for academic review/);
+    const reassigned = await page(supervisionDetail, cross);
+    assert.match(reassigned, /Demo Proposal Student 8/);
+    assert.doesNotMatch(reassigned, /Demo Proposal Student 3/);
+    assert.match(await page("/student/thesis", member), /No current continuing thesis/);
+    assert.match(await page(studentDetail(2), member), /Dr. Kamal Uddin/);
+    assert.match(await page("/student/thesis", outsider), /Dr. Rafi Qadir/);
+    assert.doesNotMatch(await page(studentDetail(2), outsider), /A fictional problem for academic review/);
+    console.log("PASS current supervision and student thesis scoping, former access revocation and original proposal privacy for a later entrant.");
   } finally {
     sockets.forEach(socket => socket.close());
     processes.forEach(child => child.kill());
@@ -223,7 +267,7 @@ async function chromeContext(base, label, processes, sockets) {
   }
   async function evaluate(expression) {
     const output = await send("Runtime.evaluate", { expression, returnByValue: true });
-    if (output.exceptionDetails) throw new Error("Browser evaluation failed");
+    if (output.exceptionDetails) throw new Error(output.exceptionDetails.exception?.description ?? "Browser evaluation failed");
     return output.result.value;
   }
   const at = path => wait(() => evaluate(`location.pathname === ${JSON.stringify(path)} && document.readyState === 'complete'`), `${label} at ${path}`);
@@ -243,9 +287,17 @@ async function chromeContext(base, label, processes, sockets) {
       await wait(() => evaluate(`Boolean((${selector}) && Object.keys(${selector}).some(k=>k.startsWith('__reactFiber')))`), `button ${label}`);
       await evaluate(`(${selector}).click()`);
     },
-    async fields(values) {
+    async clickFormWithCheckbox(label) {
+      const button = `Array.from(document.querySelectorAll('button')).find(e=>e.innerText.trim()===${JSON.stringify(label)}&&!e.disabled)`;
+      await wait(() => evaluate(`Boolean((${button})?.form?.querySelector('input[type=checkbox]') && Object.keys(${button}).some(k=>k.startsWith('__reactFiber')))`), `confirm ${label}`);
+      await evaluate(`(() => { const b=(${button}); const field=b.form.querySelector('input[type=checkbox]'); if(!field.checked) field.click(); b.click(); })()`);
+    },
+    async fields(values, buttonLabel) {
       for (const [name, value] of Object.entries(values)) {
-        const selector = `document.querySelector(${JSON.stringify(`[name="${name}"]`)})`;
+        const form = buttonLabel
+          ? `Array.from(document.querySelectorAll('button')).find(button => button.innerText.trim() === ${JSON.stringify(buttonLabel)})?.form`
+          : "document";
+        const selector = `(${form})?.querySelector(${JSON.stringify(`:is(input, select, textarea)[name="${name}"]`)})`;
         await wait(() => evaluate(`Boolean((${selector}) && Object.keys(${selector}).some(k=>k.startsWith('__reactFiber')))`), `field ${name}`);
         await evaluate(`((el,v)=>{
           if(el.type==='checkbox'){if(el.checked!==v)el.click();return;}
@@ -258,4 +310,5 @@ async function chromeContext(base, label, processes, sockets) {
   };
 }
 
-await run();
+export { chromeContext, formAction, freePort, wait };
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();
