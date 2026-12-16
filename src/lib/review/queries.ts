@@ -53,7 +53,7 @@ export function getReviewDetail(userId: string, cellId: string, proposalId: stri
         withdrawnAt: true, consultationConfirmed: true, decisionFeedback: true, alternativeReason: true,
         alternativeAgreed: true, selfConsultationConfirmed: true,
         participants: { select: { ...approvalFields.participants.select, name: true, studentCode: true }, orderBy: { name: "asc" } },
-        continuingThesis: { select: { supervisorName: true, allocatedAt: true } },
+        continuingThesis: { select: { initialSupervisorName: true, allocatedAt: true } },
         researchCell: { select: { name: true, faculty: {
           where: { faculty: { user: { role: "FACULTY" } } }, orderBy: { faculty: { user: { name: "asc" } } },
           select: { faculty: { select: {
@@ -95,7 +95,9 @@ export function getReviewDetail(userId: string, cellId: string, proposalId: stri
 export function listSupervision(userId: string) {
   return prisma.continuingThesis.findMany({
     where: { endedAt: null, supervisor: { userId, user: { role: "FACULTY", isActive: true } } },
-    select: { id: true, title: true, allocatedAt: true, proposal: { select: { teamName: true, semester: true, academicYear: true } } },
+    select: { id: true, title: true, allocatedAt: true, team: { select: { name: true } },
+      topicRevisions: { orderBy: { revision: "desc" }, take: 1, select: { title: true } },
+      proposal: { select: { semester: true, academicYear: true } } },
     orderBy: [{ allocatedAt: "desc" }, { id: "asc" }],
   });
 }

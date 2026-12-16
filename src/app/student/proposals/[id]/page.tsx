@@ -38,7 +38,7 @@ async function Content({ params }: PageProps<"/student/proposals/[id]">) {
         </Card>
         {proposal.decidedAt && <Card title="Academic decision">
           {proposal.continuingThesis && <Facts items={[
-            ["Confirmed supervisor", proposal.continuingThesis.supervisorName],
+            ["Initially allocated supervisor", proposal.continuingThesis.initialSupervisorName],
             ["Allocated", formatDhakaDateTime(proposal.continuingThesis.allocatedAt)],
           ]} />}
           {proposal.decisionFeedback && <p className="mt-3 whitespace-pre-wrap break-words">{proposal.decisionFeedback}</p>}

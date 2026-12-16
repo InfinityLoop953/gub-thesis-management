@@ -3,17 +3,31 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { ACTIVE_APPLICATION_STATUSES } from "@/config/academic";
 
-export const ACTIVE_PROPOSAL_STATUSES = ["SUBMITTED", "UNDER_REVIEW", "APPROVED"] as const;
+export const PENDING_PROPOSAL_STATUSES = ["SUBMITTED", "UNDER_REVIEW"] as const;
+export const ACTIVE_PROPOSAL_STATUSES = [...PENDING_PROPOSAL_STATUSES, "APPROVED"] as const;
 
 type Tx = Prisma.TransactionClient;
 
-export function hasUnreleasedProposal(tx: Tx, studentIds: string[]) {
-  return tx.thesisProposalParticipant.findFirst({
-    where: { studentId: { in: studentIds }, releasedAt: null }, select: { proposalId: true },
+export async function hasRevisedParticipation(tx: Tx, studentIds: string[], exceptProposalId?: string) {
+  const active = await tx.continuingThesisParticipant.findFirst({
+    where: { studentId: { in: studentIds }, endedAt: null }, select: { id: true },
   });
+  return Boolean(active) || await hasPendingProposalClaim(tx, studentIds, exceptProposalId);
 }
 
-export async function hasExistingThesisConflict(tx: Tx, studentIds: string[]) {
+export async function hasPendingProposalClaim(tx: Tx, studentIds: string[], exceptProposalId?: string) {
+  const pending = await tx.thesisProposalParticipant.findFirst({
+    where: {
+      studentId: { in: studentIds }, releasedAt: null, proposal: {
+        id: exceptProposalId ? { not: exceptProposalId } : undefined, status: { in: [...PENDING_PROPOSAL_STATUSES] },
+      },
+    },
+    select: { proposalId: true },
+  });
+  return Boolean(pending);
+}
+
+export async function hasLegacyThesisConflict(tx: Tx, studentIds: string[]) {
   const direct = await tx.application.findFirst({
     where: { submittedById: { in: studentIds }, status: { in: [...ACTIVE_APPLICATION_STATUSES] } },
     select: { id: true },
@@ -28,12 +42,10 @@ export async function hasExistingThesisConflict(tx: Tx, studentIds: string[]) {
         { applications: { some: { status: { in: [...ACTIVE_APPLICATION_STATUSES] } } } },
         { allocationStatus: "ALLOCATED" }, { allocatedFacultyId: { not: null } },
         { allocatedAt: { not: null } }, { allocatedTopic: { not: null } },
-        { continuingThesis: { endedAt: null } },
       ],
     },
     select: {
       allocationStatus: true, allocatedAt: true, allocatedFacultyId: true, allocatedTopic: true,
-      continuingThesis: { select: { allocatedAt: true, endedAt: true } },
       members: { where: { studentId: { in: studentIds } }, select: { status: true, joinedAt: true, leftAt: true } },
       applications: {
         where: { status: { in: [...ACTIVE_APPLICATION_STATUSES] } }, select: { submittedAt: true },
@@ -46,7 +58,6 @@ export async function hasExistingThesisConflict(tx: Tx, studentIds: string[]) {
     const events = group.applications.map(application => application.submittedAt);
     if (allocated && !group.allocatedAt) return true;
     if (group.allocatedAt) events.push(group.allocatedAt);
-    if (group.continuingThesis && !group.continuingThesis.endedAt) events.push(group.continuingThesis.allocatedAt);
     return group.members.some(membership => {
       // A current or malformed interval cannot reliably exclude participation.
       if (membership.status === "ACTIVE" || !membership.leftAt || membership.leftAt <= membership.joinedAt) return true;

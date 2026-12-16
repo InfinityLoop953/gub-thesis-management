@@ -265,7 +265,7 @@ async function verify(baseline) {
     const legacyInput = { researchInterests: "Demo interests", groupSkills: "Demo skills", motivation: "Demo motivation", proposedTopic: null };
     const blocked = await api.submitSupervisorApplication(people[5].userId, faculty.id, legacyInput);
     assert.equal(blocked.ok, false);
-    assert.match(blocked.reasons?.join(" ") ?? "", /active revised proposal/);
+    assert.match(blocked.reasons?.join(" ") ?? "", /pending revised proposal or continuing thesis/);
     const legacyCommand = { kind: "legacy", userId: people[5].userId, facultyId: faculty.id, data: legacyInput };
     const releaseRace = await race(bundle, [
       { kind: "withdraw", userId: people[4].userId, proposalId: trio.id }, legacyCommand,

@@ -17,6 +17,8 @@ export type RequirementCheck = {
 
 export type ApplicantContext = {
   isManagedTeam: boolean;
+  hasRevisedParticipation: boolean;
+  needsWithdrawalClearance: boolean;
   viewer: AcademicProfile;
   // null means the student has no active thesis group.
   members: AcademicProfile[] | null;
@@ -207,12 +209,28 @@ const managedTeamRestriction: RequirementCheck = {
   detail: "Student-managed teams will submit through the revised proposal workflow.",
 };
 
+const revisedParticipationRestriction: RequirementCheck = {
+  key: "revised-participation",
+  label: "Revised thesis participation",
+  outcome: "not_met",
+  detail: "A group member already participates in a pending revised proposal or continuing thesis.",
+};
+
+const withdrawalRestriction: RequirementCheck = {
+  key: "withdrawal-clearance",
+  label: "Administrator clearance",
+  outcome: "not_met",
+  detail: "A participant needs Administrator clearance before this team can proceed.",
+};
+
 export function evaluateGroupReadiness(context: ApplicantContext, policy: EligibilityPolicy | null) {
   if (context.isManagedTeam) return { meetsRequirements: false, checks: [managedTeamRestriction] };
   const checks = [
     groupSizeCheck(context),
     academicCheck(context, policy),
     activeApplicationCheck(context),
+    ...(context.hasRevisedParticipation ? [revisedParticipationRestriction] : []),
+    ...(context.needsWithdrawalClearance ? [withdrawalRestriction] : []),
   ];
   return { meetsRequirements: allPassed(checks), checks };
 }
@@ -223,6 +241,8 @@ export function evaluateForFaculty(context: ApplicantContext, faculty: FacultyRu
     groupSizeCheck(context),
     academicCheck(context, policy),
     activeApplicationCheck(context, faculty.id),
+    ...(context.hasRevisedParticipation ? [revisedParticipationRestriction] : []),
+    ...(context.needsWithdrawalClearance ? [withdrawalRestriction] : []),
     ...availabilityChecks(faculty),
     cgpaCheck(context, faculty),
   ];

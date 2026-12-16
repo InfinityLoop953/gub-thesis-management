@@ -6,6 +6,7 @@ const LINKS = [
   { key: "faculty", href: "/student/faculty", label: "Faculty directory" },
   { key: "research-cells", href: "/student/research-cells", label: "Research cells" },
   { key: "proposals", href: "/student/proposals", label: "Proposals" },
+  { key: "thesis", href: "/student/thesis", label: "Current thesis" },
   { key: "applications", href: "/student/applications", label: "My applications" },
   { key: "profile", href: "/student/profile", label: "Profile" },
 ] as const;

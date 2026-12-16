@@ -3,6 +3,8 @@ import "server-only";
 import { ACTIVE_APPLICATION_STATUSES, APPLICATION_RULES } from "@/config/academic";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { ApplicantContext, FacultyRules } from "@/lib/supervisors/requirements";
+import { hasRevisedParticipation } from "@/lib/proposals/participation";
+import { hasWithdrawalRestriction } from "@/lib/withdrawal-restrictions";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -65,11 +67,14 @@ export async function loadApplicant(db: Db, userId: string): Promise<Applicant |
   const group = membership?.group ?? null;
   const isManagedTeam = Boolean(group?.academicPeriodId);
   const isLeader = membership?.role === "LEADER";
+  const studentIds = group?.members.map(member => member.studentId) ?? [student.id];
 
   return {
     studentId: student.id,
     context: {
       isManagedTeam,
+      hasRevisedParticipation: !isManagedTeam && await hasRevisedParticipation(db, studentIds),
+      needsWithdrawalClearance: !isManagedTeam && await hasWithdrawalRestriction(db, studentIds),
       viewer: {
         department: student.department,
         cgpa: student.cgpa,

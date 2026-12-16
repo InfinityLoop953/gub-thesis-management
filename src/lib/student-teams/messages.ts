@@ -1,6 +1,7 @@
 import type { TeamFailureCode } from "./operations";
 
 export const TEAM_MESSAGES: Record<TeamFailureCode, string> = {
+  CLEARANCE: "You need Administrator clearance before joining or creating another thesis team.",
   FORBIDDEN: "Only authorized students or the current team leader can do this.",
   UNAVAILABLE: "This student, invitation or team is unavailable for this action.",
   PERIOD_CHANGED: "This action requires a current academic period matching the team.",

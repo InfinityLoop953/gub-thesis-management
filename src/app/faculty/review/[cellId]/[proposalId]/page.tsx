@@ -44,7 +44,7 @@ async function Content({ params }: PageProps<"/faculty/review/[cellId]/[proposal
           ["Review initiated", data.reviewStartedAt ? `${data.reviewStartedByName} · ${formatDhakaDateTime(data.reviewStartedAt)}` : "Not started"],
           ...(data.decidedAt ? [["Decision recorded", `${data.decidedByName} · ${formatDhakaDateTime(data.decidedAt)}`] as [string, string]] : []),
           ...(data.withdrawnAt ? [["Withdrawn", formatDhakaDateTime(data.withdrawnAt)] as [string, string]] : []),
-          ...(data.continuingThesis ? [["Confirmed supervisor", data.continuingThesis.supervisorName] as [string, string]] : []),
+          ...(data.continuingThesis ? [["Initially allocated supervisor", data.continuingThesis.initialSupervisorName] as [string, string]] : []),
         ]} />
         {data.consultationConfirmed && <p className="mt-3 text-sm">Offline consultation declared by the decision-maker.</p>}
         {data.alternativeAgreed && <p className="mt-2 text-sm">Offline supervisor and participant agreement declared.</p>}
